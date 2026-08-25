@@ -1,0 +1,799 @@
+{
+  "skills": {
+    "Python": {
+      "name": "Python",
+      "category": "Programming Languages",
+      "aliases": [
+        "python",
+        "python3",
+        "py"
+      ],
+      "related": [
+        "Django",
+        "FastAPI",
+        "Flask",
+        "Pandas",
+        "PyTorch",
+        "Data Science",
+        "Backend Development"
+      ]
+    },
+    "JavaScript": {
+      "name": "JavaScript",
+      "category": "Programming Languages",
+      "aliases": [
+        "js",
+        "es6",
+        "vanilla js",
+        "ecmascript"
+      ],
+      "related": [
+        "TypeScript",
+        "Node.js",
+        "React",
+        "Vue.js",
+        "Frontend Development"
+      ]
+    },
+    "TypeScript": {
+      "name": "TypeScript",
+      "category": "Programming Languages",
+      "aliases": [
+        "ts",
+        "typescript"
+      ],
+      "related": [
+        "JavaScript",
+        "React",
+        "Next.js",
+        "Node.js",
+        "Angular"
+      ]
+    },
+    "Java": {
+      "name": "Java",
+      "category": "Programming Languages",
+      "aliases": [
+        "java",
+        "jdk",
+        "jvm"
+      ],
+      "related": [
+        "Spring Boot",
+        "Kotlin",
+        "Microservices",
+        "Backend Development"
+      ]
+    },
+    "C++": {
+      "name": "C++",
+      "category": "Programming Languages",
+      "aliases": [
+        "cpp",
+        "c plus plus",
+        "c++17",
+        "c++20"
+      ],
+      "related": [
+        "C",
+        "C#",
+        "Embedded Systems",
+        "System Architecture"
+      ]
+    },
+    "C#": {
+      "name": "C#",
+      "category": "Programming Languages",
+      "aliases": [
+        "csharp",
+        "c#",
+        ".net",
+        "dotnet"
+      ],
+      "related": [
+        "ASP.NET",
+        ".NET Core",
+        "Backend Development"
+      ]
+    },
+    "Go": {
+      "name": "Go",
+      "category": "Programming Languages",
+      "aliases": [
+        "golang",
+        "go lang"
+      ],
+      "related": [
+        "Kubernetes",
+        "Docker",
+        "Microservices",
+        "Backend Development",
+        "gRPC"
+      ]
+    },
+    "Rust": {
+      "name": "Rust",
+      "category": "Programming Languages",
+      "aliases": [
+        "rust-lang",
+        "rust"
+      ],
+      "related": [
+        "C++",
+        "WebAssembly",
+        "Systems Programming"
+      ]
+    },
+    "SQL": {
+      "name": "SQL",
+      "category": "Databases",
+      "aliases": [
+        "structured query language",
+        "tsql",
+        "plsql"
+      ],
+      "related": [
+        "PostgreSQL",
+        "MySQL",
+        "Database Design",
+        "Data Analytics"
+      ]
+    },
+    "HTML/CSS": {
+      "name": "HTML/CSS",
+      "category": "Frontend Development",
+      "aliases": [
+        "html",
+        "css",
+        "html5",
+        "css3",
+        "sass",
+        "scss"
+      ],
+      "related": [
+        "Tailwind CSS",
+        "Responsive Design",
+        "Frontend Development"
+      ]
+    },
+    "React": {
+      "name": "React",
+      "category": "Frontend Frameworks",
+      "aliases": [
+        "reactjs",
+        "react.js",
+        "react native"
+      ],
+      "related": [
+        "Next.js",
+        "Redux",
+        "TypeScript",
+        "JavaScript",
+        "Frontend Development",
+        "State Management"
+      ]
+    },
+    "Next.js": {
+      "name": "Next.js",
+      "category": "Frontend Frameworks",
+      "aliases": [
+        "nextjs",
+        "next.js",
+        "next 14",
+        "next 15"
+      ],
+      "related": [
+        "React",
+        "TypeScript",
+        "Server-Side Rendering",
+        "Tailwind CSS"
+      ]
+    },
+    "Vue.js": {
+      "name": "Vue.js",
+      "category": "Frontend Frameworks",
+      "aliases": [
+        "vue",
+        "vuejs",
+        "vue 3",
+        "nuxt",
+        "nuxtjs"
+      ],
+      "related": [
+        "JavaScript",
+        "TypeScript",
+        "Frontend Development"
+      ]
+    },
+    "Angular": {
+      "name": "Angular",
+      "category": "Frontend Frameworks",
+      "aliases": [
+        "angular",
+        "angularjs",
+        "angular 2+"
+      ],
+      "related": [
+        "TypeScript",
+        "RxJS",
+        "Frontend Development"
+      ]
+    },
+    "Tailwind CSS": {
+      "name": "Tailwind CSS",
+      "category": "Frontend Frameworks",
+      "aliases": [
+        "tailwind",
+        "tailwindcss"
+      ],
+      "related": [
+        "HTML/CSS",
+        "Responsive Design",
+        "React",
+        "Next.js"
+      ]
+    },
+    "State Management": {
+      "name": "State Management",
+      "category": "Frontend Development",
+      "aliases": [
+        "redux",
+        "zustand",
+        "mobx",
+        "recoil",
+        "pinia"
+      ],
+      "related": [
+        "React",
+        "Vue.js",
+        "Frontend Development"
+      ]
+    },
+    "FastAPI": {
+      "name": "FastAPI",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "fastapi",
+        "fast-api"
+      ],
+      "related": [
+        "Python",
+        "REST API",
+        "Pydantic",
+        "Backend Development",
+        "Microservices"
+      ]
+    },
+    "Node.js": {
+      "name": "Node.js",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "nodejs",
+        "node"
+      ],
+      "related": [
+        "Express.js",
+        "NestJS",
+        "JavaScript",
+        "TypeScript",
+        "REST API"
+      ]
+    },
+    "Express.js": {
+      "name": "Express.js",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "express",
+        "expressjs"
+      ],
+      "related": [
+        "Node.js",
+        "REST API",
+        "Backend Development"
+      ]
+    },
+    "Django": {
+      "name": "Django",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "django",
+        "django rest framework",
+        "drf"
+      ],
+      "related": [
+        "Python",
+        "PostgreSQL",
+        "REST API",
+        "Backend Development"
+      ]
+    },
+    "Flask": {
+      "name": "Flask",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "flask"
+      ],
+      "related": [
+        "Python",
+        "REST API",
+        "Backend Development"
+      ]
+    },
+    "Spring Boot": {
+      "name": "Spring Boot",
+      "category": "Backend Frameworks",
+      "aliases": [
+        "springboot",
+        "spring-boot",
+        "spring framework"
+      ],
+      "related": [
+        "Java",
+        "Microservices",
+        "REST API",
+        "Backend Development"
+      ]
+    },
+    "REST API": {
+      "name": "REST API",
+      "category": "Architecture & APIs",
+      "aliases": [
+        "restful api",
+        "rest",
+        "web apis",
+        "restful services"
+      ],
+      "related": [
+        "Backend Development",
+        "FastAPI",
+        "Express.js",
+        "API Design",
+        "gRPC"
+      ]
+    },
+    "GraphQL": {
+      "name": "GraphQL",
+      "category": "Architecture & APIs",
+      "aliases": [
+        "graphql",
+        "apollo graphql"
+      ],
+      "related": [
+        "REST API",
+        "API Design",
+        "Node.js",
+        "React"
+      ]
+    },
+    "gRPC": {
+      "name": "gRPC",
+      "category": "Architecture & APIs",
+      "aliases": [
+        "grpc",
+        "protocol buffers",
+        "protobuf"
+      ],
+      "related": [
+        "Microservices",
+        "Go",
+        "Backend Development"
+      ]
+    },
+    "Microservices": {
+      "name": "Microservices",
+      "category": "Architecture & APIs",
+      "aliases": [
+        "microservice architecture",
+        "distributed systems"
+      ],
+      "related": [
+        "Docker",
+        "Kubernetes",
+        "Kafka",
+        "REST API",
+        "gRPC"
+      ]
+    },
+    "PostgreSQL": {
+      "name": "PostgreSQL",
+      "category": "Databases",
+      "aliases": [
+        "postgres",
+        "postgresql",
+        "psql"
+      ],
+      "related": [
+        "SQL",
+        "Relational Databases",
+        "Database Optimization",
+        "Backend Development"
+      ]
+    },
+    "MySQL": {
+      "name": "MySQL",
+      "category": "Databases",
+      "aliases": [
+        "mysql",
+        "mariadb"
+      ],
+      "related": [
+        "SQL",
+        "Relational Databases",
+        "Database Optimization"
+      ]
+    },
+    "MongoDB": {
+      "name": "MongoDB",
+      "category": "Databases",
+      "aliases": [
+        "mongo",
+        "mongodb",
+        "nosql database"
+      ],
+      "related": [
+        "NoSQL",
+        "Document Databases",
+        "Node.js"
+      ]
+    },
+    "Redis": {
+      "name": "Redis",
+      "category": "Databases",
+      "aliases": [
+        "redis",
+        "caching",
+        "in-memory database"
+      ],
+      "related": [
+        "Caching",
+        "Performance Optimization",
+        "Backend Development"
+      ]
+    },
+    "Elasticsearch": {
+      "name": "Elasticsearch",
+      "category": "Databases",
+      "aliases": [
+        "elastic search",
+        "opensearch",
+        "elk"
+      ],
+      "related": [
+        "Search Engines",
+        "Log Aggregation",
+        "NoSQL"
+      ]
+    },
+    "Database Design": {
+      "name": "Database Design",
+      "category": "Databases",
+      "aliases": [
+        "data modeling",
+        "schema design",
+        "db schema"
+      ],
+      "related": [
+        "SQL",
+        "PostgreSQL",
+        "Relational Databases"
+      ]
+    },
+    "Docker": {
+      "name": "Docker",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "containerization",
+        "docker containers",
+        "dockerfile"
+      ],
+      "related": [
+        "Kubernetes",
+        "CI/CD",
+        "DevOps",
+        "Microservices"
+      ]
+    },
+    "Kubernetes": {
+      "name": "Kubernetes",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "k8s",
+        "k8s cluster",
+        "helm"
+      ],
+      "related": [
+        "Docker",
+        "Cloud Infrastructure",
+        "DevOps",
+        "Microservices"
+      ]
+    },
+    "AWS": {
+      "name": "AWS",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "amazon web services",
+        "aws ec2",
+        "aws s3",
+        "aws lambda",
+        "cloud computing"
+      ],
+      "related": [
+        "Cloud Infrastructure",
+        "Docker",
+        "Kubernetes",
+        "DevOps",
+        "Terraform"
+      ]
+    },
+    "Google Cloud": {
+      "name": "Google Cloud",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "gcp",
+        "google cloud platform",
+        "bigquery"
+      ],
+      "related": [
+        "Cloud Infrastructure",
+        "AWS",
+        "Kubernetes",
+        "DevOps"
+      ]
+    },
+    "Azure": {
+      "name": "Azure",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "microsoft azure",
+        "azure cloud"
+      ],
+      "related": [
+        "Cloud Infrastructure",
+        "AWS",
+        "DevOps"
+      ]
+    },
+    "CI/CD": {
+      "name": "CI/CD",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "continuous integration",
+        "continuous deployment",
+        "github actions",
+        "gitlab ci",
+        "jenkins"
+      ],
+      "related": [
+        "DevOps",
+        "Docker",
+        "Git",
+        "Automated Testing"
+      ]
+    },
+    "Terraform": {
+      "name": "Terraform",
+      "category": "Cloud & DevOps",
+      "aliases": [
+        "iac",
+        "infrastructure as code"
+      ],
+      "related": [
+        "AWS",
+        "Cloud Infrastructure",
+        "DevOps"
+      ]
+    },
+    "Git": {
+      "name": "Git",
+      "category": "Developer Tools",
+      "aliases": [
+        "github",
+        "gitlab",
+        "version control",
+        "git flow"
+      ],
+      "related": [
+        "CI/CD",
+        "Software Engineering"
+      ]
+    },
+    "Linux": {
+      "name": "Linux",
+      "category": "Operating Systems & Tools",
+      "aliases": [
+        "unix",
+        "bash",
+        "shell scripting",
+        "ubuntu"
+      ],
+      "related": [
+        "DevOps",
+        "Docker",
+        "Cloud Infrastructure"
+      ]
+    },
+    "Machine Learning": {
+      "name": "Machine Learning",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "ml",
+        "applied ml",
+        "machine learning algorithms"
+      ],
+      "related": [
+        "Data Science",
+        "Python",
+        "Deep Learning",
+        "Scikit-Learn",
+        "PyTorch"
+      ]
+    },
+    "Deep Learning": {
+      "name": "Deep Learning",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "neural networks",
+        "dl"
+      ],
+      "related": [
+        "PyTorch",
+        "TensorFlow",
+        "Machine Learning",
+        "Computer Vision",
+        "NLP"
+      ]
+    },
+    "PyTorch": {
+      "name": "PyTorch",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "torch",
+        "pytorch"
+      ],
+      "related": [
+        "Deep Learning",
+        "Machine Learning",
+        "Python",
+        "NLP"
+      ]
+    },
+    "TensorFlow": {
+      "name": "TensorFlow",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "tf",
+        "keras"
+      ],
+      "related": [
+        "Deep Learning",
+        "Machine Learning",
+        "Python"
+      ]
+    },
+    "Natural Language Processing": {
+      "name": "Natural Language Processing",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "nlp",
+        "text processing",
+        "llm",
+        "large language models",
+        "generative ai"
+      ],
+      "related": [
+        "Machine Learning",
+        "Deep Learning",
+        "PyTorch",
+        "Transformers",
+        "spaCy"
+      ]
+    },
+    "Data Science": {
+      "name": "Data Science",
+      "category": "Data & Analytics",
+      "aliases": [
+        "data analytics",
+        "statistical modeling"
+      ],
+      "related": [
+        "Python",
+        "Pandas",
+        "NumPy",
+        "SQL",
+        "Machine Learning"
+      ]
+    },
+    "Pandas": {
+      "name": "Pandas",
+      "category": "Data & Analytics",
+      "aliases": [
+        "pandas dataframe",
+        "pandas data analysis"
+      ],
+      "related": [
+        "Python",
+        "NumPy",
+        "Data Science",
+        "Data Cleaning"
+      ]
+    },
+    "Vector Databases": {
+      "name": "Vector Databases",
+      "category": "AI & Machine Learning",
+      "aliases": [
+        "chromadb",
+        "pinecone",
+        "qdrant",
+        "weaviate",
+        "embeddings"
+      ],
+      "related": [
+        "Generative AI",
+        "Natural Language Processing",
+        "Python"
+      ]
+    },
+    "Automated Testing": {
+      "name": "Automated Testing",
+      "category": "Quality Assurance",
+      "aliases": [
+        "unit testing",
+        "integration testing",
+        "e2e testing",
+        "pytest",
+        "jest",
+        "cypress",
+        "playwright"
+      ],
+      "related": [
+        "Software Engineering",
+        "CI/CD",
+        "Python",
+        "JavaScript"
+      ]
+    },
+    "Test-Driven Development": {
+      "name": "Test-Driven Development",
+      "category": "Quality Assurance",
+      "aliases": [
+        "tdd",
+        "unit tests"
+      ],
+      "related": [
+        "Automated Testing",
+        "Software Engineering"
+      ]
+    },
+    "System Architecture": {
+      "name": "System Architecture",
+      "category": "Software Architecture",
+      "aliases": [
+        "system design",
+        "software architecture",
+        "scalability",
+        "high availability"
+      ],
+      "related": [
+        "Microservices",
+        "Cloud Infrastructure",
+        "Database Optimization",
+        "Distributed Systems"
+      ]
+    },
+    "Agile Methodologies": {
+      "name": "Agile Methodologies",
+      "category": "Methodologies",
+      "aliases": [
+        "agile",
+        "scrum",
+        "kanban",
+        "sprint planning"
+      ],
+      "related": [
+        "Product Management",
+        "Software Engineering"
+      ]
+    }
+  }
+}
