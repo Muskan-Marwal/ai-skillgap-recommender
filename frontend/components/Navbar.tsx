@@ -112,9 +112,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             title="SkillGap"
           >
             <img
-              src="/assets/skillgap-icon-only.png"
+              src="/assets/skillgap-logo.png"
               alt="SkillGap"
-              className="h-10 w-auto object-contain"
+              className="h-12 w-auto object-contain"
             />
           </div>
 

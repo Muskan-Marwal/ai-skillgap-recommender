@@ -14,8 +14,8 @@ class Settings(BaseModel):
     GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
     
     # Job API Credentials (Optional, free public endpoints used by default)
-    ADZUNA_APP_ID: str = os.getenv("ADZUNA_APP_ID", "")
-    ADZUNA_APP_KEY: str = os.getenv("ADZUNA_APP_KEY", "")
+    ADZUNA_APP_ID: str = os.getenv("ADZUNA_APP_ID", "7b8eeddc")
+    ADZUNA_APP_KEY: str = os.getenv("ADZUNA_APP_KEY", "2c1f621791b73483577e88d64121a572")
     
     # Embedding model
     EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"

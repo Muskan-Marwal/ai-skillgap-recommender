@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.models.schemas import (
     CandidateProfile,
     TrackedJobItem,
+    TailoredResumeItem,
     JobProfile,
     MatchResult,
     AdaptiveRoadmap,
@@ -230,6 +231,7 @@ async def clear_profile_resume_endpoint(profile_id: str):
 class MatchRequest(BaseModel):
     profile_id: str
     target_role: Optional[str] = None
+    location: Optional[str] = None
     weights: Optional[RankingWeights] = None
 
 @app.post("/api/jobs/scoped", response_model=List[MatchResult])
@@ -239,14 +241,21 @@ async def get_scoped_matches(req: MatchRequest):
         raise HTTPException(status_code=404, detail=f"Profile {req.profile_id} not found.")
 
     target_role = req.target_role or profile.target_role or "Software Engineer"
+    loc = req.location or profile.location_preference or "Remote"
     
-    # Update profile target role if changed
+    # Update profile target role and location if changed
+    updated = False
     if target_role != profile.target_role:
         profile.target_role = target_role
+        updated = True
+    if req.location and req.location != profile.location_preference:
+        profile.location_preference = req.location
+        updated = True
+    if updated:
         db_service.save_profile(profile)
 
-    # Scoped live job pull (RemoteOK, Arbeitnow, Adzuna)
-    jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, max_postings=40)
+    # Scoped live job pull with location scoping
+    jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, location=loc, max_postings=40)
     
     # Evidence-weighted semantic ranking
     matches = matching_engine.rank_jobs_for_candidate(profile, jobs, req.weights)
@@ -330,6 +339,7 @@ async def explain_match_endpoint(req: ExplainRequest):
 class RerankRequest(BaseModel):
     profile_id: str
     target_role: Optional[str] = None
+    location: Optional[str] = None
     weights: RankingWeights
 
 @app.post("/api/match/rerank", response_model=List[MatchResult])
@@ -339,7 +349,8 @@ async def rerank_matches_endpoint(req: RerankRequest):
         raise HTTPException(status_code=404, detail="Profile not found.")
 
     target_role = req.target_role or profile.target_role or "Software Engineer"
-    jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, max_postings=40)
+    loc = req.location or profile.location_preference or "Remote"
+    jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, location=loc, max_postings=40)
     matches = matching_engine.rank_jobs_for_candidate(profile, jobs, req.weights)
     return matches
 
@@ -475,9 +486,54 @@ async def enhance_resume_endpoint(req: EnhanceRequest):
     report = resume_enhancer_service.generate_enhancement_suite(profile, selected_job, match)
     return report
 
+class TailorResumeRequest(BaseModel):
+    profile_id: str
+    job_id: str
+    weights: Optional[RankingWeights] = None
+
+@app.post("/api/resume/tailor", response_model=TailoredResumeItem)
+async def tailor_resume_endpoint(req: TailorResumeRequest):
+    profile = db_service.get_profile(req.profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    
+    # Find job in cache or curated
+    jobs = db_service.get_cached_jobs(profile.target_role or "Software Engineer", limit=100)
+    job = next((j for j in jobs if j.id == req.job_id), None)
+    if not job:
+        curated = job_ingestion_service.generate_curated_scoped_jobs(profile.target_role or "Software Engineer", location=profile.location_preference, count=10)
+        job = next((j for j in curated if j.id == req.job_id), curated[0])
+    
+    match = matching_engine.match_candidate_to_job(profile, job, req.weights)
+    tailored_item = resume_enhancer_service.generate_tailored_resume(profile, job, match)
+    
+    # Store tailored copy in profile.tailored_resumes (upsert by job_id) without modifying original profile
+    profile.tailored_resumes = [t for t in profile.tailored_resumes if t.job_id != job.id]
+    profile.tailored_resumes.append(tailored_item)
+    
+    # Link to applied or saved jobs if present
+    for app_job in profile.applied_jobs:
+        if app_job.job_id == job.id:
+            app_job.tailored_resume_id = tailored_item.tailor_id
+    for sav_job in profile.saved_jobs:
+        if sav_job.job_id == job.id:
+            sav_job.tailored_resume_id = tailored_item.tailor_id
+            
+    db_service.save_profile(profile)
+    return tailored_item
+
+@app.get("/api/profile/{profile_id}/tailored/{job_id}", response_model=Optional[TailoredResumeItem])
+async def get_tailored_resume_endpoint(profile_id: str, job_id: str):
+    profile = db_service.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    item = next((t for t in profile.tailored_resumes if t.job_id == job_id), None)
+    return item
+
 # ==========================================
 # T13: Feedback Logging
 # ==========================================
+
 @app.post("/api/feedback", response_model=FeedbackLog)
 async def log_feedback_endpoint(feedback: FeedbackLog):
     return feedback_service.record_feedback(

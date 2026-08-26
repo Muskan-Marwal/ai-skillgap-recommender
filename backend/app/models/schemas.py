@@ -41,7 +41,19 @@ class TrackedJobItem(BaseModel):
     salary_range: Optional[str] = None
     readiness: Optional[str] = "Ready"
     url: Optional[str] = None
+    tailored_resume_id: Optional[str] = None
     action_date: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class TailoredResumeItem(BaseModel):
+    tailor_id: str
+    job_id: str
+    job_title: str
+    job_company: str
+    tailored_summary: str
+    reordered_skills: List[str] = Field(default_factory=list)
+    tailored_bullets: List[Dict[str, str]] = Field(default_factory=list)
+    full_tailored_text: str = ""
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class CandidateProfile(BaseModel):
     profile_id: str
@@ -57,6 +69,7 @@ class CandidateProfile(BaseModel):
     education: List[str] = Field(default_factory=list)
     saved_jobs: List[TrackedJobItem] = Field(default_factory=list)
     applied_jobs: List[TrackedJobItem] = Field(default_factory=list)
+    tailored_resumes: List[TailoredResumeItem] = Field(default_factory=list)
     raw_resume_text: str = ""
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

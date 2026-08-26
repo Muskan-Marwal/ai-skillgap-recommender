@@ -143,12 +143,35 @@ class JobIngestionService:
             print(f"[Ingestion] Arbeitnow fetch failed: {e}")
         return jobs
 
-    def generate_curated_scoped_jobs(self, role_query: str, count: int = 15) -> List[JobProfile]:
+    def _get_location_metadata(self, loc_query: Optional[str]) -> Tuple[str, str, str]:
+        """Returns (default_loc, secondary_loc, salary_prefix_and_currency)."""
+        if not loc_query:
+            return "Remote (Global / US / EU)", "Remote", "$"
+        l = loc_query.lower()
+        if any(k in l for k in ["uk", "london", "manchester", "united kingdom", "gbp"]):
+            return "London, UK (Hybrid / Remote)", "Manchester, UK (Remote)", "£"
+        if any(k in l for k in ["eu", "europe", "germany", "berlin", "amsterdam", "netherlands", "paris", "france", "eur"]):
+            return "Berlin, Germany (EU Remote)", "Amsterdam, Netherlands (Hybrid)", "€"
+        if any(k in l for k in ["india", "bengaluru", "bangalore", "hyderabad", "pune", "mumbai", "delhi", "chennai", "inr"]):
+            return "Bengaluru, India (Hybrid / Remote)", "Hyderabad, India (Remote)", "₹"
+        if any(k in l for k in ["sf", "san francisco", "california", "bay area"]):
+            return "San Francisco, CA (Remote / Hybrid)", "Remote (US - West)", "$"
+        if any(k in l for k in ["ny", "new york", "nyc"]):
+            return "New York, NY (Hybrid)", "Remote (US - East)", "$"
+        if any(k in l for k in ["austin", "texas"]):
+            return "Austin, TX (Remote / Hybrid)", "Remote (US)", "$"
+        if any(k in l for k in ["us", "usa", "united states"]):
+            return "Remote (US / Hybrid)", "Remote (US)", "$"
+        return f"{loc_query} (Hybrid / Remote)", "Remote", "$"
+
+    def generate_curated_scoped_jobs(self, role_query: str, location: Optional[str] = None, count: int = 15) -> List[JobProfile]:
         """
-        Generates rich, highly realistic scoped job postings aligned with ESCO skills
-        and the tech-industry role hierarchy (IC -> Senior -> Staff -> Manager -> Director -> VP -> CEO/CTO).
+        Generates rich, highly realistic scoped job postings aligned with ESCO skills,
+        tech-industry role hierarchy (IC -> Senior -> Staff -> Manager -> Director -> VP -> CEO/CTO),
+        and the candidate's active global location filter.
         """
         r_lower = role_query.lower()
+        primary_loc, secondary_loc, curr = self._get_location_metadata(location)
         
         # 1. Executive / C-Suite Tech Leadership Track (CEO / CTO / CIO)
         if any(t in r_lower for t in ["ceo", "chief executive", "president"]):
@@ -156,25 +179,25 @@ class JobIngestionService:
                 {
                     "title": "Chief Executive Officer (Tech / SaaS Scaleup)",
                     "company": "Horizon Cloud Technologies",
-                    "location": "Remote (San Francisco / Global)",
+                    "location": primary_loc,
                     "skills": ["Strategic Planning", "Team Leadership", "Stakeholder Management", "P&L Management", "Product Strategy", "Communication", "Cross-Functional Collaboration", "OKR / KPI Setting"],
-                    "salary": "$250,000 - $350,000 + Equity",
+                    "salary": f"{curr}250,000 - {curr}350,000 + Equity",
                     "desc": "Lead high-growth B2B SaaS platform company through Series B expansion. Drive long-term corporate strategy, manage investor and board relations, oversee P&L ownership, and scale global engineering and executive leadership teams."
                 },
                 {
                     "title": "Chief Executive Officer (Enterprise Software)",
                     "company": "Vanguard Platform Labs",
-                    "location": "Remote / New York, NY",
+                    "location": secondary_loc,
                     "skills": ["Strategic Planning", "P&L Management", "Stakeholder Management", "Team Leadership", "Product Strategy", "Communication"],
-                    "salary": "$260,000 - $380,000 + Equity",
+                    "salary": f"{curr}260,000 - {curr}380,000 + Equity",
                     "desc": "Executive leadership of enterprise cloud and data software platform. Spearhead corporate vision, market positioning, revenue growth, and strategic partnerships."
                 },
                 {
                     "title": "CEO & General Manager (Developer Tools)",
                     "company": "DevScale Innovations",
-                    "location": "Remote / Austin, TX",
+                    "location": primary_loc,
                     "skills": ["Strategic Planning", "Team Leadership", "Stakeholder Management", "Product Strategy", "P&L Management", "Communication"],
-                    "salary": "$240,000 - $330,000 + Equity",
+                    "salary": f"{curr}240,000 - {curr}330,000 + Equity",
                     "desc": "Lead developer tooling ecosystem organization. Own end-to-end strategy, executive team leadership, product roadmap governance, and stakeholder alignment."
                 }
             ]
@@ -183,17 +206,17 @@ class JobIngestionService:
                 {
                     "title": "Chief Technology Officer (CTO)",
                     "company": "Aether Scale Systems",
-                    "location": "Remote (San Francisco, CA)",
+                    "location": primary_loc,
                     "skills": ["System Architecture", "Strategic Planning", "Team Leadership", "Stakeholder Management", "Cloud Infrastructure", "Microservices", "OKR / KPI Setting"],
-                    "salary": "$220,000 - $300,000 + Equity",
+                    "salary": f"{curr}220,000 - {curr}300,000 + Equity",
                     "desc": "Direct organizational engineering roadmap, technical strategy, cloud infrastructure scale, and lead a 60+ person distributed engineering department."
                 },
                 {
                     "title": "VP of Engineering",
                     "company": "Nexus Data Cloud",
-                    "location": "Remote / Boston, MA",
+                    "location": secondary_loc,
                     "skills": ["Team Leadership", "Strategic Planning", "Stakeholder Management", "System Architecture", "CI/CD", "Cross-Functional Collaboration"],
-                    "salary": "$210,000 - $280,000",
+                    "salary": f"{curr}210,000 - {curr}280,000",
                     "desc": "Scale engineering organization from 30 to 80 engineers. Drive engineering rigor, architectural governance, and cross-functional team delivery."
                 }
             ]
@@ -202,17 +225,17 @@ class JobIngestionService:
                 {
                     "title": f"Director of Engineering ({role_query})",
                     "company": "CloudNative Systems",
-                    "location": "Remote / New York, NY",
+                    "location": primary_loc,
                     "skills": ["Team Leadership", "Strategic Planning", "System Architecture", "Stakeholder Management", "Agile Methodologies", "Communication"],
-                    "salary": "$190,000 - $245,000",
+                    "salary": f"{curr}190,000 - {curr}245,000",
                     "desc": "Lead multiple software engineering squads, mentor managers, and partner with product leaders to deliver scalable platforms."
                 },
                 {
                     "title": f"Engineering Manager ({role_query})",
                     "company": "Stripe-scale FinTech",
-                    "location": "Remote",
+                    "location": secondary_loc,
                     "skills": ["Team Leadership", "Agile Methodologies", "Stakeholder Management", "Communication", "System Architecture", "Automated Testing"],
-                    "salary": "$175,000 - $220,000",
+                    "salary": f"{curr}175,000 - {curr}220,000",
                     "desc": "Manage squad of senior backend engineers. Drive sprint execution, technical career development, and high-availability API deliverables."
                 }
             ]
@@ -221,17 +244,17 @@ class JobIngestionService:
                 {
                     "title": f"Senior {role_query}",
                     "company": "Modern HealthTech",
-                    "location": "Remote / Austin, TX",
+                    "location": primary_loc,
                     "skills": ["Product Strategy", "Stakeholder Management", "Agile Methodologies", "Cross-Functional Collaboration", "Data Science", "Communication"],
-                    "salary": "$140,000 - $185,000",
+                    "salary": f"{curr}140,000 - {curr}185,000",
                     "desc": "Define product vision, customer discovery, and deliver cross-functional feature roadmaps with engineering and design."
                 },
                 {
                     "title": f"Staff {role_query} (Core Platform)",
                     "company": "ScaleAI NextGen",
-                    "location": "Remote (San Francisco, CA)",
+                    "location": secondary_loc,
                     "skills": ["Product Strategy", "Strategic Planning", "Stakeholder Management", "Data Science", "Agile Methodologies"],
-                    "salary": "$160,000 - $210,000",
+                    "salary": f"{curr}160,000 - {curr}210,000",
                     "desc": "Own developer platform roadmap and strategy. Collaborate with engineering leadership on developer experience and ecosystem APIs."
                 }
             ]
@@ -241,49 +264,49 @@ class JobIngestionService:
                 {
                     "title": f"Senior {role_query}",
                     "company": "Stripe-scale FinTech",
-                    "location": "Remote (US/EU/Global)",
+                    "location": primary_loc,
                     "skills": ["Python", "FastAPI", "PostgreSQL", "Docker", "REST API", "Microservices", "System Architecture", "Redis"],
-                    "salary": "$140,000 - $185,000",
+                    "salary": f"{curr}140,000 - {curr}185,000",
                     "desc": f"We are hiring a high-impact Senior {role_query} to join our mission-critical engineering team. You will lead system design, build scalable APIs, collaborate with cross-functional product teams, and drive engineering excellence."
                 },
                 {
                     "title": f"Lead {role_query}",
                     "company": "CloudNative Systems",
-                    "location": "Remote / New York, NY",
+                    "location": secondary_loc,
                     "skills": ["AWS", "Kubernetes", "Docker", "CI/CD", "Terraform", "Python", "Linux", "Microservices"],
-                    "salary": "$160,000 - $210,000",
+                    "salary": f"{curr}160,000 - {curr}210,000",
                     "desc": f"Technical lead for cloud infrastructure and services. Architect high-throughput distributed systems."
                 },
                 {
                     "title": f"Staff {role_query}",
                     "company": "Datadog Ecosystem",
-                    "location": "Remote",
+                    "location": primary_loc,
                     "skills": ["TypeScript", "React", "Next.js", "Tailwind CSS", "Node.js", "Automated Testing", "REST API"],
-                    "salary": "$150,000 - $195,000",
+                    "salary": f"{curr}150,000 - {curr}195,000",
                     "desc": f"Senior technical contributor setting engineering standards across frontend and full stack architectures."
                 },
                 {
                     "title": f"{role_query} - Platform & Core",
                     "company": "ScaleAI NextGen",
-                    "location": "Remote (San Francisco, CA)",
+                    "location": secondary_loc,
                     "skills": ["Python", "Machine Learning", "PyTorch", "Pandas", "Vector Databases", "Natural Language Processing", "Docker"],
-                    "salary": "$155,000 - $205,000",
+                    "salary": f"{curr}155,000 - {curr}205,000",
                     "desc": f"Core engineering position building AI infrastructure and data pipelines."
                 },
                 {
                     "title": f"{role_query} (Core Product)",
                     "company": "Modern HealthTech",
-                    "location": "Remote / Austin, TX",
+                    "location": primary_loc,
                     "skills": ["Java", "Spring Boot", "PostgreSQL", "Docker", "AWS", "REST API", "Database Design"],
-                    "salary": "$130,000 - $170,000",
+                    "salary": f"{curr}130,000 - {curr}170,000",
                     "desc": f"Build resilient backend microservices and database structures for healthcare technology platform."
                 },
                 {
                     "title": f"Full Stack {role_query}",
                     "company": "Vercel Partner Labs",
-                    "location": "Remote",
+                    "location": secondary_loc,
                     "skills": ["TypeScript", "Next.js", "React", "FastAPI", "PostgreSQL", "Tailwind CSS", "Git"],
-                    "salary": "$135,000 - $175,000",
+                    "salary": f"{curr}135,000 - {curr}175,000",
                     "desc": f"End-to-end full stack development shipping performant web applications."
                 }
             ]
@@ -309,17 +332,21 @@ class JobIngestionService:
             ))
         return jobs[:count]
 
-
-    async def get_scoped_jobs_for_role(self, role_query: str, max_postings: int = 50) -> List[JobProfile]:
+    async def get_scoped_jobs_for_role(
+        self,
+        role_query: str,
+        location: Optional[str] = None,
+        max_postings: int = 50
+    ) -> List[JobProfile]:
         """
-        Pulls postings specifically for the role/keyword filter, capping at 50-100 jobs.
+        Pulls postings specifically for the role/keyword filter and location filter, capping at 50-100 jobs.
         Uses database cache or fresh fetch.
         """
         clean_role = role_query.strip() if role_query else "Software Engineer"
         
-        # Check cache first
-        cached = db_service.get_cached_jobs(clean_role, limit=max_postings)
-        if len(cached) >= 10:
+        # Check cache first with location
+        cached = db_service.get_cached_jobs(clean_role, location=location, limit=max_postings)
+        if len(cached) >= 6:
             return cached[:max_postings]
 
         # Fetch live from open APIs
@@ -328,9 +355,14 @@ class JobIngestionService:
         
         combined = remoteok_jobs + arbeit_jobs
         
-        # If live count is small, supplement with curated realistic scoped postings
+        # If location filter is present, prioritize jobs with matching location
+        if location and location.lower() not in ("remote", "all", "global"):
+            loc_lower = location.lower()
+            combined = [j for j in combined if loc_lower in j.location.lower() or j.is_remote]
+        
+        # If live count is small, supplement with curated realistic scoped postings for this location
         if len(combined) < 10:
-            curated = self.generate_curated_scoped_jobs(clean_role, count=10)
+            curated = self.generate_curated_scoped_jobs(clean_role, location=location, count=10)
             combined.extend(curated)
 
         # Cap pool size (50-100 max)

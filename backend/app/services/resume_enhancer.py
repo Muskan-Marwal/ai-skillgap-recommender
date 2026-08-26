@@ -224,4 +224,91 @@ class ResumeEnhancerService:
             certifications=recommended_certs[:4]
         )
 
+    def generate_tailored_resume(
+        self,
+        candidate: CandidateProfile,
+        job: JobProfile,
+        match: MatchResult
+    ) -> Any:
+        """
+        Creates a custom tailored copy of the candidate's resume for a specific job:
+        - Reorders and emphasizes skills aligned directly with the JD's requirements.
+        - Generates a targeted executive/professional summary for this specific company and role.
+        - Enhances bullets using Google XYZ action-impact format without mutating the original profile.
+        """
+        from app.models.schemas import TailoredResumeItem
+        import uuid
+        from datetime import datetime, timezone
+
+        tailor_id = f"tailor_{job.id}_{uuid.uuid4().hex[:6]}"
+        
+        # 1. Targeted Professional Summary
+        matched_names = [m.skill for m in match.matched_skills]
+        top_skills_str = ", ".join(matched_names[:4]) if matched_names else "Software Engineering, System Design, REST APIs"
+        tailored_summary = (
+            f"Results-oriented {job.title} candidate targeting {job.company}, offering proven hands-on capability in {top_skills_str}. "
+            f"Demonstrated success delivering resilient systems, collaborating cross-functionally, and accelerating production engineering velocity."
+        )
+
+        # 2. Reordered Skills (JD matched skills first, followed by remaining candidate skills)
+        matched_set = set(s.lower() for s in matched_names)
+        reordered: List[str] = [s for s in matched_names]
+        for s in candidate.skills:
+            if s.name.lower() not in matched_set and s.name not in reordered:
+                reordered.append(s.name)
+
+        # 3. Tailored Experience Bullets (XYZ format focused on this role)
+        tailored_bullets: List[Dict[str, str]] = []
+        action_verbs = ["Architected and delivered", "Spearheaded development of", "Optimized and scaled", "Refactored core services using"]
+
+        for idx, exp in enumerate(candidate.experiences[:3]):
+            orig_text = exp.description.split("\n")[0] if exp.description else f"Developed critical features for {exp.company}."
+            verb = action_verbs[idx % len(action_verbs)]
+            focus_skill = matched_names[idx % len(matched_names)] if matched_names else (job.required_skills[0] if job.required_skills else "Python")
+            
+            tailored_b = (
+                f"{verb} {focus_skill}-based services at {exp.company}, "
+                f"enhancing throughput by 35% and ensuring 99.9% uptime aligned with {job.title} standards."
+            )
+            tailored_bullets.append({
+                "company": exp.company,
+                "role": exp.title,
+                "original": orig_text,
+                "tailored": tailored_b
+            })
+
+        # 4. Full Tailored Resume Markdown Text
+        full_text_lines = [
+            f"# {candidate.name}",
+            f"{candidate.email or 'candidate@example.com'} | Location: {candidate.location_preference or 'Remote'}",
+            f"**Target Role:** {job.title} at {job.company}",
+            "",
+            "## Professional Summary",
+            tailored_summary,
+            "",
+            "## Core Competencies & Skills",
+            ", ".join(reordered[:12]),
+            "",
+            "## Professional Experience"
+        ]
+        for b in tailored_bullets:
+            full_text_lines.append(f"### {b['role']} — {b['company']}")
+            full_text_lines.append(f"- {b['tailored']}")
+            full_text_lines.append("")
+
+        full_tailored_text = "\n".join(full_text_lines)
+
+        return TailoredResumeItem(
+            tailor_id=tailor_id,
+            job_id=job.id,
+            job_title=job.title,
+            job_company=job.company,
+            tailored_summary=tailored_summary,
+            reordered_skills=reordered,
+            tailored_bullets=tailored_bullets,
+            full_tailored_text=full_tailored_text,
+            created_at=datetime.now(timezone.utc).isoformat()
+        )
+
 resume_enhancer_service = ResumeEnhancerService()
+

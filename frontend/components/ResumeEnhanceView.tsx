@@ -33,6 +33,8 @@ export const ResumeEnhanceView: React.FC<ResumeEnhanceViewProps> = ({
 }) => {
   const [enhanceData, setEnhanceData] = useState<any>(null)
   const [isLoading, setIsLoading] = useState<boolean>(false)
+  const [isTailoring, setIsTailoring] = useState<boolean>(false)
+  const [tailoredResume, setTailoredResume] = useState<any>(null)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [selectedJobId, setSelectedJobId] = useState<string>('')
 
@@ -45,8 +47,18 @@ export const ResumeEnhanceView: React.FC<ResumeEnhanceViewProps> = ({
   useEffect(() => {
     if (profile?.profile_id) {
       loadEnhancement()
+      loadExistingTailoredResume()
     }
   }, [profile?.profile_id, selectedJobId])
+
+  const loadExistingTailoredResume = () => {
+    if (profile?.tailored_resumes && selectedJobId) {
+      const found = profile.tailored_resumes.find((t: any) => t.job_id === selectedJobId)
+      setTailoredResume(found || null)
+    } else {
+      setTailoredResume(null)
+    }
+  }
 
   const loadEnhancement = async () => {
     setIsLoading(true)
@@ -67,6 +79,29 @@ export const ResumeEnhanceView: React.FC<ResumeEnhanceViewProps> = ({
       console.error(e)
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleGenerateTailoredResume = async () => {
+    if (!profile?.profile_id || !selectedJobId) return
+    setIsTailoring(true)
+    try {
+      const res = await fetch('/api/resume/tailor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profile_id: profile.profile_id,
+          job_id: selectedJobId
+        })
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setTailoredResume(data)
+      }
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setIsTailoring(false)
     }
   }
 
@@ -252,8 +287,98 @@ export const ResumeEnhanceView: React.FC<ResumeEnhanceViewProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Module G: Tailored Resume Version Generator */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-lg space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <Sparkles className="h-4 w-4 text-brand-400" />
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    Full Job-Tailored Resume Copy
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Creates a dedicated tailored copy for this job without overwriting your master profile data.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleGenerateTailoredResume}
+                disabled={isTailoring || !selectedJobId}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-md shadow-brand-600/20 flex items-center space-x-2 disabled:opacity-50 transition-all"
+              >
+                {isTailoring ? (
+                  <>
+                    <div className="h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Tailoring Copy...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Generate Tailored Copy for this Job</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {tailoredResume && (
+              <div className="space-y-4 p-4 rounded-xl bg-slate-950 border border-brand-500/30">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <div>
+                    <span className="text-[10px] font-bold text-brand-400 uppercase tracking-wider">
+                      Tailored Version ({tailoredResume.job_title} at {tailoredResume.job_company})
+                    </span>
+                    <p className="text-[11px] text-slate-400">
+                      ID: {tailoredResume.tailor_id} • Created: {new Date(tailoredResume.created_at).toLocaleTimeString()}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleCopy(tailoredResume.full_tailored_text, 999)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center space-x-1.5 transition-all"
+                  >
+                    {copiedIdx === 999 ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedIdx === 999 ? 'Copied Full Resume' : 'Copy Full Markdown'}</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-400 mb-1">Tailored Executive Summary</p>
+                    <p className="text-slate-200 bg-slate-900 p-3 rounded-lg border border-slate-800">
+                      {tailoredResume.tailored_summary}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-400 mb-1">Reordered &amp; Prioritized Skills</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tailoredResume.reordered_skills?.map((sk: string, i: number) => (
+                        <span key={i} className="px-2 py-0.5 rounded-md bg-brand-500/10 border border-brand-500/30 text-brand-300 text-[11px]">
+                          {sk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-400 mb-1">Tailored Experience Bullets</p>
+                    <div className="space-y-2">
+                      {tailoredResume.tailored_bullets?.map((tb: any, i: number) => (
+                        <div key={i} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+                          <p className="font-semibold text-slate-300 text-[11px]">{tb.role} — {tb.company}</p>
+                          <p className="text-slate-200 mt-1">{tb.tailored}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
     </div>
   )
 }
+

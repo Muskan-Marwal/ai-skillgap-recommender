@@ -28,6 +28,8 @@ interface MatchListProps {
   onLogFeedback: (jobId: string, thumbsUp: boolean | null, applied: boolean) => void
   isLoading: boolean
   targetRole: string
+  activeLocation?: string
+  onLocationChange?: (loc: string) => void
 }
 
 export const MatchList: React.FC<MatchListProps> = ({
@@ -38,7 +40,9 @@ export const MatchList: React.FC<MatchListProps> = ({
   onSelectJobForPrep,
   onLogFeedback,
   isLoading,
-  targetRole
+  targetRole,
+  activeLocation = 'Remote',
+  onLocationChange
 }) => {
   const [feedbackState, setFeedbackState] = useState<Record<string, { thumbs: boolean | null; applied: boolean }>>({})
   const [filterReadiness, setFilterReadiness] = useState<string>('ALL')
@@ -70,7 +74,7 @@ export const MatchList: React.FC<MatchListProps> = ({
         <div className="h-10 w-10 border-3 border-brand-500/20 border-t-brand-500 rounded-full animate-spin mx-auto" />
         <h3 className="text-lg font-semibold text-white">Pulling Scoped Live Jobs & Computing Readiness...</h3>
         <p className="text-sm text-slate-400 max-w-md mx-auto">
-          Querying remote job aggregators for "{targetRole}" and evaluating evidence-weighted skill alignment.
+          Querying remote job aggregators for "{targetRole}" ({activeLocation}) and evaluating evidence-weighted skill alignment.
         </p>
       </div>
     )
@@ -97,30 +101,56 @@ export const MatchList: React.FC<MatchListProps> = ({
       {/* Top Header & Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
         <div>
-          <h2 className="text-base font-bold text-white flex items-center space-x-2">
+          <h2 className="text-base font-bold text-white flex items-center space-x-2 flex-wrap">
             <span>Scoped Live Matches for</span>
             <span className="text-brand-400 font-semibold">"{targetRole}"</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono">
               {matches.length} Postings
             </span>
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Ranked by Evidence-Weighted Skill Overlap & Semantic Alignment
+          <p className="text-xs text-slate-400 mt-0.5 flex items-center space-x-2">
+            <span>Ranked by Evidence-Weighted Skill Overlap</span>
+            <span>•</span>
+            <span className="flex items-center space-x-1 text-brand-300 font-medium">
+              <MapPin className="h-3 w-3" />
+              <span>Location: {activeLocation}</span>
+            </span>
           </p>
         </div>
 
-        {/* Readiness Filter Pills */}
-        <div className="flex items-center space-x-1.5 overflow-x-auto">
-          <button
-            onClick={() => setFilterReadiness('ALL')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-              filterReadiness === 'ALL'
-                ? 'bg-brand-600 text-white'
-                : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
-            }`}
-          >
-            All ({matches.length})
-          </button>
+        {/* Global Location Quick Switcher & Readiness Filter Pills */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {onLocationChange && (
+            <div className="bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 flex items-center space-x-1.5">
+              <MapPin className="h-3.5 w-3.5 text-brand-400" />
+              <select
+                value={activeLocation}
+                onChange={(e) => onLocationChange(e.target.value)}
+                className="bg-transparent text-xs text-slate-200 focus:outline-none cursor-pointer"
+              >
+                <option value="Remote" className="bg-slate-900 text-white">Remote (Global)</option>
+                <option value="San Francisco, CA" className="bg-slate-900 text-white">San Francisco (US)</option>
+                <option value="New York, NY" className="bg-slate-900 text-white">New York (US)</option>
+                <option value="Austin, TX" className="bg-slate-900 text-white">Austin (US)</option>
+                <option value="London, UK" className="bg-slate-900 text-white">London (UK)</option>
+                <option value="Berlin, Germany" className="bg-slate-900 text-white">Berlin (EU)</option>
+                <option value="Bengaluru, India" className="bg-slate-900 text-white">Bengaluru (India)</option>
+              </select>
+            </div>
+          )}
+
+          <div className="flex items-center space-x-1.5 overflow-x-auto">
+            <button
+              onClick={() => setFilterReadiness('ALL')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                filterReadiness === 'ALL'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
+              }`}
+            >
+              All ({matches.length})
+            </button>
+
           <button
             onClick={() => setFilterReadiness('Ready')}
             className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center space-x-1 ${
@@ -141,16 +171,17 @@ export const MatchList: React.FC<MatchListProps> = ({
           >
             <span>Developing ({devCount})</span>
           </button>
-          <button
-            onClick={() => setFilterReadiness('Skill Gap')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center space-x-1 ${
-              filterReadiness === 'Skill Gap'
-                ? 'bg-gap text-white'
-                : 'bg-slate-950 text-rose-400 hover:bg-slate-900 border border-gap/30'
-            }`}
-          >
-            <span>Skill Gap ({gapCount})</span>
-          </button>
+            <button
+              onClick={() => setFilterReadiness('Skill Gap')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center space-x-1 ${
+                filterReadiness === 'Skill Gap'
+                  ? 'bg-gap text-white'
+                  : 'bg-slate-950 text-rose-400 hover:bg-slate-900 border border-gap/30'
+              }`}
+            >
+              <span>Skill Gap ({gapCount})</span>
+            </button>
+          </div>
         </div>
       </div>
 

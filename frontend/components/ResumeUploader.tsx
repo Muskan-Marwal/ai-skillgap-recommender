@@ -18,22 +18,26 @@ import {
 
 interface ResumeUploaderProps {
   onProfileCreated: (profile: any) => void
-  onFindMatches: (targetRole: string) => void
+  onFindMatches: (targetRole: string, location?: string) => void
   currentProfile: any
   isLoading: boolean
+  activeLocation?: string
+  onLocationChange?: (loc: string) => void
 }
 
 export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
   onProfileCreated,
   onFindMatches,
   currentProfile,
-  isLoading
+  isLoading,
+  activeLocation,
+  onLocationChange
 }) => {
   const [file, setFile] = useState<File | null>(null)
   const [manualText, setManualText] = useState('')
   const [uploadMode, setUploadMode] = useState<'file' | 'text'>('file')
   const [inputRole, setInputRole] = useState('')
-  const [locationPref, setLocationPref] = useState('Remote')
+  const [locationPref, setLocationPref] = useState(activeLocation || 'Remote')
   const [isParsing, setIsParsing] = useState(false)
   const [editableRole, setEditableRole] = useState('')
   const [isEditingRole, setIsEditingRole] = useState(false)
@@ -76,6 +80,10 @@ export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
       const profile = await res.json()
       onProfileCreated(profile)
       setEditableRole(profile.target_role || profile.target_role_suggested || 'Software Engineer')
+      if (profile.location_preference) {
+        setLocationPref(profile.location_preference)
+        if (onLocationChange) onLocationChange(profile.location_preference)
+      }
       setIsChangingResume(false)
       setFile(null)
       setManualText('')
@@ -89,7 +97,8 @@ export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
 
   const handleConfirmRoleAndSearch = () => {
     const finalRole = editableRole.trim() || currentProfile?.target_role_suggested || 'Software Engineer'
-    onFindMatches(finalRole)
+    const finalLoc = locationPref || currentProfile?.location_preference || 'Remote'
+    onFindMatches(finalRole, finalLoc)
   }
 
   return (
@@ -140,15 +149,18 @@ export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
               </label>
               <select
                 value={locationPref}
-                onChange={(e) => setLocationPref(e.target.value)}
+                onChange={(e) => {
+                  setLocationPref(e.target.value)
+                  if (onLocationChange) onLocationChange(e.target.value)
+                }}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all"
               >
                 <option value="Remote">Remote Only</option>
-                <option value="Hybrid / Remote">Hybrid / Remote</option>
-                <option value="San Francisco, CA">San Francisco</option>
-                <option value="New York, NY">New York</option>
-                <option value="Austin, TX">Austin</option>
-                <option value="London, UK">London</option>
+                <option value="San Francisco, CA">San Francisco (US)</option>
+                <option value="New York, NY">New York (US)</option>
+                <option value="Austin, TX">Austin (US)</option>
+                <option value="London, UK">London (UK)</option>
+                <option value="Berlin, Germany">Berlin (EU)</option>
               </select>
             </div>
           </div>
@@ -258,7 +270,10 @@ export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
               <p className="text-xs text-slate-400 mt-1 flex items-center space-x-3">
                 <span>{currentProfile.experience_summary}</span>
                 <span>•</span>
-                <span>Pref: {currentProfile.location_preference || 'Remote'}</span>
+                <span className="flex items-center space-x-1 text-brand-300 font-medium">
+                  <MapPin className="h-3 w-3" />
+                  <span>{locationPref || currentProfile.location_preference || 'Remote'}</span>
+                </span>
               </p>
             </div>
 
@@ -273,8 +288,29 @@ export const ResumeUploader: React.FC<ResumeUploaderProps> = ({
                 <span>Change Resume</span>
               </button>
 
+              {/* Global Location Selector Dropdown */}
+              <div className="bg-slate-950 px-3 py-2 rounded-xl border border-slate-700/80 flex items-center space-x-2">
+                <MapPin className="h-3.5 w-3.5 text-brand-400 shrink-0" />
+                <select
+                  value={locationPref}
+                  onChange={(e) => {
+                    setLocationPref(e.target.value)
+                    if (onLocationChange) onLocationChange(e.target.value)
+                  }}
+                  className="bg-transparent text-xs text-slate-200 font-medium focus:outline-none cursor-pointer"
+                  title="Global Location Scope"
+                >
+                  <option value="Remote" className="bg-slate-900 text-white">Remote (Global)</option>
+                  <option value="San Francisco, CA" className="bg-slate-900 text-white">San Francisco (US)</option>
+                  <option value="New York, NY" className="bg-slate-900 text-white">New York (US)</option>
+                  <option value="Austin, TX" className="bg-slate-900 text-white">Austin (US)</option>
+                  <option value="London, UK" className="bg-slate-900 text-white">London (UK)</option>
+                  <option value="Berlin, Germany" className="bg-slate-900 text-white">Berlin (EU)</option>
+                </select>
+              </div>
+
               {/* Inferred Target Role Suggestion & Editable Confirmation */}
-              <div className="bg-slate-950 p-3.5 rounded-xl border border-brand-500/30 flex items-center justify-between space-x-3">
+              <div className="bg-slate-950 p-3 rounded-xl border border-brand-500/30 flex items-center justify-between space-x-3">
                 <div className="flex items-center space-x-2.5">
                   <Briefcase className="h-4 w-4 text-brand-400 shrink-0" />
                   <div>

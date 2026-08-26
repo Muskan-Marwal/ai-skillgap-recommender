@@ -763,3 +763,153 @@ def test_module_d_and_e_industry_scoping_and_sparse_matching():
     assert any("inferred" in s.lower() for s in all_skills_mentioned), (
         f"Skills in match result should be tagged with inferred flag. Got: {all_skills_mentioned}"
     )
+
+
+# ─────────────────────────────────────────────────────────────
+# MODULE F — Global Location Scoping
+# ─────────────────────────────────────────────────────────────
+
+@pytest.mark.anyio
+async def test_module_f_global_location_scoping():
+    """
+    MODULE F Verification:
+    1. Pre-fill location from resume (e.g. London or San Francisco).
+    2. Change location from US to EU/UK, confirm job pool re-scopes and regional metadata/salaries reflect the selection.
+    """
+    # 1. Scoping to UK / London
+    uk_jobs = job_ingestion_service.generate_curated_scoped_jobs("Senior Backend Engineer", location="London, UK", count=3)
+    assert len(uk_jobs) == 3
+    assert any("UK" in j.location or "London" in j.location for j in uk_jobs)
+    assert any("£" in (j.salary_range or "") for j in uk_jobs)
+
+    # 2. Scoping to EU / Germany
+    eu_jobs = job_ingestion_service.generate_curated_scoped_jobs("Senior Backend Engineer", location="Berlin, Germany", count=3)
+    assert len(eu_jobs) == 3
+    assert any("EU" in j.location or "Germany" in j.location or "Berlin" in j.location for j in eu_jobs)
+    assert any("€" in (j.salary_range or "") for j in eu_jobs)
+
+    # 3. Scoping to US / San Francisco
+    us_jobs = job_ingestion_service.generate_curated_scoped_jobs("Senior Backend Engineer", location="San Francisco, CA", count=3)
+    assert len(us_jobs) == 3
+    assert any("San Francisco" in j.location or "US" in j.location for j in us_jobs)
+    assert any("$" in (j.salary_range or "") for j in us_jobs)
+
+    # 4. Confirm job pool locations change when location is switched
+    uk_locs = [j.location for j in uk_jobs]
+    us_locs = [j.location for j in us_jobs]
+    assert uk_locs != us_locs
+
+
+# ─────────────────────────────────────────────────────────────
+# MODULE G — Resume Tailoring Per Job (Non-Destructive + Tracked)
+# ─────────────────────────────────────────────────────────────
+
+def test_module_g_resume_tailoring_per_job():
+    """
+    MODULE G Verification:
+    1. Candidate creates tailored copy of their resume for Job 1.
+    2. Candidate creates tailored copy of their resume for Job 2.
+    3. Candidate's original profile (skills, experiences, target_role) is 100% untouched.
+    4. Both tailored versions are stored independently and retrievable.
+    5. Track which tailored version was used for an application.
+    """
+    from app.services.resume_enhancer import resume_enhancer_service
+
+    pid = "usr_tailor_test_1"
+    original_skills = [
+        SkillEvidence(name="Python", normalized_name="Python", tier=SkillTier.PROVEN, evidence_str="5 yrs building APIs"),
+        SkillEvidence(name="PostgreSQL", normalized_name="PostgreSQL", tier=SkillTier.PROVEN, evidence_str="4 yrs DB design"),
+        SkillEvidence(name="Docker", normalized_name="Docker", tier=SkillTier.PRACTICED, evidence_str="2 yrs containerization")
+    ]
+    original_experiences = [
+        WorkExperience(
+            title="Software Engineer",
+            company="Legacy Systems Corp",
+            start_date="2021",
+            end_date="Present",
+            is_current=True,
+            years=3.0,
+            description="Built microservices in Python and SQL.",
+            skills_used=["Python", "PostgreSQL", "Docker"]
+        )
+    ]
+
+    candidate = CandidateProfile(
+        profile_id=pid,
+        name="Alex Mercer",
+        target_role="Senior Software Engineer",
+        location_preference="Remote",
+        experience_summary="Backend engineer with 3+ years experience.",
+        skills=original_skills,
+        experiences=original_experiences
+    )
+    db_service.save_profile(candidate)
+
+    # Job 1: FinTech Scaleup
+    job_fintech = JobProfile(
+        id="job_fintech_101",
+        title="Senior Backend Engineer",
+        company="StripeScale FinTech",
+        description="High throughput payment systems.",
+        required_skills=["Python", "PostgreSQL", "FastAPI"]
+    )
+    match_1 = matching_engine.match_candidate_to_job(candidate, job_fintech)
+
+    # Job 2: CloudScale AI
+    job_cloud = JobProfile(
+        id="job_cloud_202",
+        title="Cloud Platform Engineer",
+        company="CloudScale AI",
+        description="Kubernetes, Docker and Cloud Infrastructure.",
+        required_skills=["Docker", "AWS", "Kubernetes"]
+    )
+    match_2 = matching_engine.match_candidate_to_job(candidate, job_cloud)
+
+    # 1. Generate Tailored Resume for Job 1
+    tailored_1 = resume_enhancer_service.generate_tailored_resume(candidate, job_fintech, match_1)
+    assert tailored_1.job_id == "job_fintech_101"
+    assert "StripeScale FinTech" in tailored_1.job_company
+    assert "Senior Backend Engineer" in tailored_1.job_title
+    assert "Python" in tailored_1.reordered_skills
+
+    # 2. Generate Tailored Resume for Job 2
+    tailored_2 = resume_enhancer_service.generate_tailored_resume(candidate, job_cloud, match_2)
+    assert tailored_2.job_id == "job_cloud_202"
+    assert "CloudScale AI" in tailored_2.job_company
+    assert "Cloud Platform Engineer" in tailored_2.job_title
+    assert "Docker" in tailored_2.reordered_skills
+
+    # 3. Store both tailored versions on candidate profile
+    candidate.tailored_resumes.append(tailored_1)
+    candidate.tailored_resumes.append(tailored_2)
+
+    # Track application with linked tailored resume
+    candidate.applied_jobs.append(TrackedJobItem(
+        job_id="job_fintech_101",
+        title="Senior Backend Engineer",
+        company="StripeScale FinTech",
+        tailored_resume_id=tailored_1.tailor_id
+    ))
+    db_service.save_profile(candidate)
+
+    # 4. Verification from DB: Original Profile MUST be untouched
+    loaded = db_service.get_profile(pid)
+    assert loaded is not None
+    assert loaded.name == "Alex Mercer"
+    assert loaded.target_role == "Senior Software Engineer"
+    assert len(loaded.skills) == 3
+    assert [s.name for s in loaded.skills] == ["Python", "PostgreSQL", "Docker"]
+    assert loaded.experiences[0].description == "Built microservices in Python and SQL."
+
+    # 5. Verification from DB: Both tailored versions are independently saved & retrievable
+    assert len(loaded.tailored_resumes) == 2
+    saved_t1 = next(t for t in loaded.tailored_resumes if t.job_id == "job_fintech_101")
+    saved_t2 = next(t for t in loaded.tailored_resumes if t.job_id == "job_cloud_202")
+    assert saved_t1.job_company == "StripeScale FinTech"
+    assert saved_t2.job_company == "CloudScale AI"
+    assert saved_t1.tailor_id != saved_t2.tailor_id
+
+    # 6. Verification: Application tracked specific tailored version
+    assert len(loaded.applied_jobs) == 1
+    assert loaded.applied_jobs[0].tailored_resume_id == saved_t1.tailor_id
+

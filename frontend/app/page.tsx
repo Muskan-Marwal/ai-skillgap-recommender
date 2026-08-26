@@ -19,6 +19,7 @@ export default function Home() {
   const [profile, setProfile] = useState<any>(null)
   const [matches, setMatches] = useState<any[]>([])
   const [targetRole, setTargetRole] = useState<string>('Software Engineer')
+  const [locationFilter, setLocationFilter] = useState<string>('Remote')
   const [isLoadingJobs, setIsLoadingJobs] = useState<boolean>(false)
   const [selectedExplainMatch, setSelectedExplainMatch] = useState<any>(null)
   const [selectedPrepJob, setSelectedPrepJob] = useState<any>(null)
@@ -46,9 +47,12 @@ export default function Home() {
       if (res.ok) {
         const data = await res.json()
         setProfile(data)
-        setTargetRole(data.target_role || data.target_role_suggested || 'Software Engineer')
+        const role = data.target_role || data.target_role_suggested || 'Software Engineer'
+        const loc = data.location_preference || 'Remote'
+        setTargetRole(role)
+        setLocationFilter(loc)
         // Automatically pull scoped matches
-        fetchScopedMatches(data.profile_id, data.target_role || data.target_role_suggested || 'Software Engineer', rankingWeights)
+        fetchScopedMatches(data.profile_id, role, rankingWeights, loc)
       }
     } catch (e) {
       console.error(e)
@@ -59,12 +63,15 @@ export default function Home() {
     setProfile(newProfile)
     localStorage.setItem('ai_skillgap_profile_id', newProfile.profile_id)
     const role = newProfile.target_role || newProfile.target_role_suggested || 'Software Engineer'
+    const loc = newProfile.location_preference || 'Remote'
     setTargetRole(role)
-    fetchScopedMatches(newProfile.profile_id, role, rankingWeights)
+    setLocationFilter(loc)
+    fetchScopedMatches(newProfile.profile_id, role, rankingWeights, loc)
   }
 
-  const fetchScopedMatches = async (pid: string, role: string, weights: any) => {
+  const fetchScopedMatches = async (pid: string, role: string, weights: any, location?: string) => {
     setIsLoadingJobs(true)
+    const activeLoc = location || locationFilter || 'Remote'
     try {
       const res = await fetch('/api/jobs/scoped', {
         method: 'POST',
@@ -72,6 +79,7 @@ export default function Home() {
         body: JSON.stringify({
           profile_id: pid,
           target_role: role,
+          location: activeLoc,
           weights: weights
         })
       })
@@ -86,12 +94,21 @@ export default function Home() {
     }
   }
 
-  const handleFindMatches = (roleToSearch: string) => {
+  const handleFindMatches = (roleToSearch: string, locToSearch?: string) => {
     setTargetRole(roleToSearch)
+    const loc = locToSearch || locationFilter || 'Remote'
+    if (locToSearch) setLocationFilter(locToSearch)
     if (profile?.profile_id) {
-      fetchScopedMatches(profile.profile_id, roleToSearch, rankingWeights)
+      fetchScopedMatches(profile.profile_id, roleToSearch, rankingWeights, loc)
     }
     setActiveTab('matches')
+  }
+
+  const handleLocationChange = (newLoc: string) => {
+    setLocationFilter(newLoc)
+    if (profile?.profile_id) {
+      fetchScopedMatches(profile.profile_id, targetRole, rankingWeights, newLoc)
+    }
   }
 
   const handleUpdateWeights = async (newWeights: any) => {
@@ -105,6 +122,7 @@ export default function Home() {
           body: JSON.stringify({
             profile_id: profile.profile_id,
             target_role: targetRole,
+            location: locationFilter,
             weights: newWeights
           })
         })
@@ -249,6 +267,8 @@ export default function Home() {
           onFindMatches={handleFindMatches}
           currentProfile={profile}
           isLoading={isLoadingJobs}
+          activeLocation={locationFilter}
+          onLocationChange={handleLocationChange}
         />
 
         {/* Tab-driven View Switching */}
@@ -262,6 +282,8 @@ export default function Home() {
             onLogFeedback={handleLogFeedback}
             isLoading={isLoadingJobs}
             targetRole={targetRole}
+            activeLocation={locationFilter}
+            onLocationChange={handleLocationChange}
           />
         )}
 

@@ -181,14 +181,23 @@ class DatabaseService:
                 ))
             conn.commit()
 
-    def get_cached_jobs(self, role_query: str, limit: int = 60) -> List[JobProfile]:
+    def get_cached_jobs(self, role_query: str, location: Optional[str] = None, limit: int = 60) -> List[JobProfile]:
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("""
+            query = """
             SELECT job_data FROM job_cache 
-            WHERE role_query = ? OR role_query LIKE ?
-            ORDER BY fetched_at DESC LIMIT ?
-            """, (role_query.lower(), f"%{role_query.lower()}%", limit))
+            WHERE (role_query = ? OR role_query LIKE ?)
+            """
+            params: List[Any] = [role_query.lower(), f"%{role_query.lower()}%"]
+            
+            if location and location.lower() not in ("remote", "all", "global"):
+                query += " AND (location LIKE ? OR location LIKE '%Remote%' OR location LIKE '%Global%')"
+                params.append(f"%{location}%")
+                
+            query += " ORDER BY fetched_at DESC LIMIT ?"
+            params.append(limit)
+            
+            cursor.execute(query, tuple(params))
             rows = cursor.fetchall()
             jobs = []
             for r in rows:
