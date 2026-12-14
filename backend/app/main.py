@@ -1,4 +1,5 @@
 import uuid
+import re
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Body
@@ -15,6 +16,10 @@ from app.models.schemas import (
     InterviewPrepKit,
     AnswerScoreRequest,
     AnswerScoreResponse,
+    ScreeningStartRequest,
+    ScreeningAnswerSubmission,
+    ScreeningAnswer,
+    ResumeScreening,
     FairnessAuditReport,
     ResumeOptimizationReport,
     RankingWeights,
@@ -30,7 +35,8 @@ from app.services.interview_prep import interview_prep_service
 from app.services.fairness import fairness_audit_service
 from app.services.resume_enhancer import resume_enhancer_service
 from app.services.feedback import feedback_service
-from app.core.config import settings
+from app.services.screening import resume_screening_service, ScreeningEvaluatorUnavailable
+from app.core.config import settings, screening_dev_bypass_enabled
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -50,6 +56,219 @@ app.add_middleware(
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "app": settings.PROJECT_NAME, "version": "1.0.0"}
+
+
+@app.get("/api/screening/evaluator-status")
+async def screening_evaluator_status():
+    status = await resume_screening_service.evaluator_status()
+    status["dev_bypass_available"] = _dev_bypass_available()
+    return status
+
+
+def _dev_bypass_available() -> bool:
+    return screening_dev_bypass_enabled()
+
+
+def _has_completed_ai_screening(profile: CandidateProfile) -> bool:
+    screening = profile.screening
+    if screening and screening.dev_bypass and _dev_bypass_available():
+        return True
+    return bool(
+        screening
+        and screening.status == "completed"
+        and screening.evaluation_version >= 1
+        and screening.questions
+        and all(any(a.question_id == q.question_id and a.accepted for a in screening.answers) for q in screening.questions)
+    )
+
+
+@app.post("/api/screening/{profile_id}/dev-bypass")
+async def dev_bypass_resume_screening(profile_id: str):
+    if not _dev_bypass_available():
+        raise HTTPException(status_code=404, detail="Not found.")
+    profile = db_service.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile.screening = ResumeScreening(
+        questions=resume_screening_service.build_questions(profile),
+        status="completed",
+        attested_no_assistance=False,
+        evaluation_version=2,
+        allow_cloud_processing=False,
+        dev_bypass=True,
+        completed_at=datetime.now(timezone.utc).isoformat(),
+    )
+    profile.updated_at = datetime.now(timezone.utc).isoformat()
+    db_service.save_profile(profile)
+    return {
+        "profile_id": profile.profile_id,
+        "status": profile.screening.status,
+        "screening": profile.screening,
+        "current_index": 0,
+    }
+
+
+def _require_screened_profile(profile_id: str) -> CandidateProfile:
+    profile = db_service.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    if not _has_completed_ai_screening(profile):
+        raise HTTPException(status_code=403, detail="Complete the resume screening interview before using this feature.")
+    return profile
+
+
+def _refresh_empty_legacy_screening(profile: CandidateProfile) -> bool:
+    """Switch unanswered, oversized active interviews to the current 5-question set."""
+    screening = profile.screening
+    if (
+        screening
+        and screening.status == "in_progress"
+        and len(screening.questions) > 5
+        and not screening.answers
+    ):
+        screening.questions = resume_screening_service.build_questions(profile)
+        screening.evaluation_version = 2
+        db_service.save_profile(profile)
+        return True
+    return False
+
+
+@app.get("/api/screening/{profile_id}")
+async def get_resume_screening(profile_id: str):
+    profile = db_service.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    _refresh_empty_legacy_screening(profile)
+    screening = profile.screening
+    if screening and screening.status == "completed" and not _has_completed_ai_screening(profile):
+        profile.screening = None
+        db_service.save_profile(profile)
+        screening = None
+    return {
+        "profile_id": profile_id,
+        "status": screening.status if screening else "not_started",
+        "screening": screening,
+        "current_index": sum(1 for q in screening.questions if any(a.question_id == q.question_id and a.accepted for a in screening.answers)) if screening else 0,
+    }
+
+
+@app.post("/api/screening/start")
+async def start_resume_screening(req: ScreeningStartRequest):
+    profile = db_service.get_profile(req.profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    if not profile.raw_resume_text.strip():
+        raise HTTPException(status_code=400, detail="Upload a resume before starting the screening interview.")
+    _refresh_empty_legacy_screening(profile)
+    if not req.attested_no_assistance:
+        raise HTTPException(status_code=400, detail="Confirm that you will answer without AI-generated or outside assistance.")
+    evaluator = await resume_screening_service.evaluator_status()
+    if not req.allow_cloud_processing or not evaluator["ready"]:
+        raise HTTPException(
+            status_code=503,
+            detail=("Gemini is unavailable or cloud processing was not approved. Configure GEMINI_API_KEY, "
+                    "check that a configured model is available for this key, and approve cloud processing to continue."),
+        )
+    if profile.screening and profile.screening.evaluation_version >= 1:
+        return {
+            "profile_id": profile.profile_id,
+            "status": profile.screening.status,
+            "screening": profile.screening,
+            "current_index": sum(1 for q in profile.screening.questions if any(a.question_id == q.question_id and a.accepted for a in profile.screening.answers)),
+        }
+
+    profile.screening = ResumeScreening(
+        questions=resume_screening_service.build_questions(profile),
+        attested_no_assistance=True,
+        evaluation_version=2,
+        allow_cloud_processing=req.allow_cloud_processing,
+    )
+    db_service.save_profile(profile)
+    return {
+        "profile_id": profile.profile_id,
+        "status": profile.screening.status,
+        "screening": profile.screening,
+        "current_index": 0,
+    }
+
+
+@app.post("/api/screening/{profile_id}/answer")
+async def submit_resume_screening_answer(profile_id: str, req: ScreeningAnswerSubmission):
+    profile = db_service.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    screening = profile.screening
+    if not screening or screening.status != "in_progress":
+        raise HTTPException(status_code=409, detail="There is no active screening interview for this profile.")
+    index = sum(1 for q in screening.questions if any(a.question_id == q.question_id and a.accepted for a in screening.answers))
+    if index >= len(screening.questions):
+        raise HTTPException(status_code=409, detail="All screening questions have already been answered.")
+    if screening.questions[index].question_id != req.question_id:
+        raise HTTPException(status_code=409, detail="Answer the current question before moving ahead.")
+    answer = req.answer.strip()
+    if len(re.findall(r"\b[\w'-]+\b", answer)) < 8:
+        raise HTTPException(status_code=422, detail="Please answer in at least eight words with enough detail for screening.")
+
+    try:
+        evaluation = await resume_screening_service.evaluate_answer(
+            screening.questions[index], answer, profile,
+            {
+                "elapsed_seconds": req.elapsed_seconds,
+                "keystrokes": req.keystrokes,
+                "backspace_count": req.backspace_count,
+                "blocked_clipboard_actions": req.paste_attempts,
+                "focus_loss_count": req.focus_loss_count,
+            },
+            screening.allow_cloud_processing,
+        )
+    except ScreeningEvaluatorUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=("AI screening is unavailable; no answer was saved or approved. Check the Gemini API key, "
+                    f"model access, and quota. Details: {exc}"),
+        ) from exc
+
+    writing_observations = []
+    if re.search(r"\b([a-z]+)\s+\1\b", answer, re.I):
+        writing_observations.append("Possible repeated word")
+    if re.search(r"\bI\s+is\b", answer, re.I):
+        writing_observations.append("Possible subject-verb agreement issue")
+    if re.search(r"\bthere\s+is\s+(?:many|several|multiple|few)\b", answer, re.I):
+        writing_observations.append("Possible subject-verb agreement issue")
+
+    screening.answers.append(ScreeningAnswer(
+        question_id=req.question_id,
+        answer=answer,
+        elapsed_seconds=req.elapsed_seconds,
+        keystrokes=req.keystrokes,
+        backspace_count=req.backspace_count,
+        paste_attempts=req.paste_attempts,
+        focus_loss_count=req.focus_loss_count,
+        writing_observations=writing_observations,
+        accepted=evaluation.accepted,
+        review_score=evaluation.score,
+        review_summary=evaluation.summary,
+        review_concerns=evaluation.authenticity_concerns,
+        review_dimensions={
+            "relevance": evaluation.relevance,
+            "coherence": evaluation.coherence,
+            "factual_alignment": evaluation.factual_alignment,
+            "evidence": evaluation.evidence,
+            "authenticity": evaluation.authenticity,
+        },
+    ))
+    if index + 1 == len(screening.questions) and evaluation.accepted:
+        screening.status = "completed"
+        screening.completed_at = datetime.now(timezone.utc).isoformat()
+    profile.updated_at = datetime.now(timezone.utc).isoformat()
+    db_service.save_profile(profile)
+    return {
+        "profile_id": profile.profile_id,
+        "status": screening.status,
+        "screening": screening,
+        "current_index": index + (1 if evaluation.accepted else 0),
+        "evaluation": evaluation,
+    }
 
 # ── Helper: infer role-appropriate skills for fallback job profiles ────────────
 def _infer_skills_for_role(role: str) -> List[str]:
@@ -136,9 +355,7 @@ class JobActionRequest(BaseModel):
 
 @app.post("/api/profile/toggle-job-action", response_model=CandidateProfile)
 async def toggle_job_action_endpoint(req: JobActionRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     item = TrackedJobItem(
         job_id=req.job_id,
@@ -171,6 +388,12 @@ async def toggle_job_action_endpoint(req: JobActionRequest):
 
 @app.post("/api/profile/save", response_model=CandidateProfile)
 async def save_profile_endpoint(profile: CandidateProfile):
+    existing = db_service.get_profile(profile.profile_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    if not _has_completed_ai_screening(existing):
+        raise HTTPException(status_code=403, detail="Complete the resume screening interview before editing this profile.")
+    profile.screening = existing.screening
     db_service.save_profile(profile)
     return profile
 
@@ -179,6 +402,10 @@ async def get_profile_endpoint(profile_id: str):
     profile = db_service.get_profile(profile_id)
     if not profile:
         raise HTTPException(status_code=404, detail=f"Profile {profile_id} not found.")
+    if profile.screening and profile.screening.status == "completed" and not _has_completed_ai_screening(profile):
+        # Invalidate pre-review completions so candidates must complete the AI-reviewed flow.
+        profile.screening = None
+        db_service.save_profile(profile)
     return profile
 
 @app.get("/api/profiles/recent")
@@ -217,7 +444,18 @@ async def clear_profile_resume_endpoint(profile_id: str):
         raise HTTPException(status_code=404, detail="Profile not found.")
     profile.skills = []
     profile.experiences = []
+    profile.projects = []
     profile.education = []
+    profile.certifications = []
+    profile.achievements = []
+    profile.additional_resume_sections = {}
+    profile.parsing_warnings = []
+    profile.email = None
+    profile.phone = None
+    profile.github_url = None
+    profile.linkedin_url = None
+    profile.professional_summary = ""
+    profile.screening = None
     profile.experience_summary = ""
     profile.raw_resume_text = ""
     profile.total_years_experience = 0.0
@@ -236,9 +474,7 @@ class MatchRequest(BaseModel):
 
 @app.post("/api/jobs/scoped", response_model=List[MatchResult])
 async def get_scoped_matches(req: MatchRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail=f"Profile {req.profile_id} not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     target_role = req.target_role or profile.target_role or "Software Engineer"
     loc = req.location or profile.location_preference or "Remote"
@@ -278,9 +514,7 @@ class SingleJDMatchRequest(BaseModel):
 
 @app.post("/api/jobs/manual-match", response_model=MatchResult)
 async def match_single_jd_endpoint(req: SingleJDMatchRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail=f"Profile {req.profile_id} not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     req_skills, pref_skills = job_ingestion_service._extract_skills_from_text(f"{req.jd_title}\n{req.jd_text}")
     
@@ -308,9 +542,7 @@ class ExplainRequest(BaseModel):
 
 @app.post("/api/match/explain")
 async def explain_match_endpoint(req: ExplainRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     # Find job in cache
     jobs = db_service.get_cached_jobs(profile.target_role or "Software Engineer", limit=100)
@@ -344,9 +576,7 @@ class RerankRequest(BaseModel):
 
 @app.post("/api/match/rerank", response_model=List[MatchResult])
 async def rerank_matches_endpoint(req: RerankRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     target_role = req.target_role or profile.target_role or "Software Engineer"
     loc = req.location or profile.location_preference or "Remote"
@@ -359,6 +589,7 @@ async def rerank_matches_endpoint(req: RerankRequest):
 # ==========================================
 @app.get("/api/profile/{profile_id}/history")
 async def get_match_history_endpoint(profile_id: str):
+    _require_screened_profile(profile_id)
     history = db_service.get_match_history(profile_id)
     return {"profile_id": profile_id, "history": history}
 
@@ -367,9 +598,7 @@ async def get_match_history_endpoint(profile_id: str):
 # ==========================================
 @app.post("/api/roadmap/generate", response_model=AdaptiveRoadmap)
 async def generate_roadmap_endpoint(profile_id: str = Body(..., embed=True)):
-    profile = db_service.get_profile(profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(profile_id)
 
     target_role = profile.target_role or "Software Engineer"
     jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, max_postings=20)
@@ -381,6 +610,7 @@ async def generate_roadmap_endpoint(profile_id: str = Body(..., embed=True)):
 
 @app.get("/api/roadmap/{profile_id}", response_model=AdaptiveRoadmap)
 async def get_saved_roadmap_endpoint(profile_id: str):
+    _require_screened_profile(profile_id)
     roadmap = db_service.get_roadmap(profile_id)
     if not roadmap:
         profile = db_service.get_profile(profile_id)
@@ -398,9 +628,7 @@ class PrepRequest(BaseModel):
 
 @app.post("/api/interview-prep/generate", response_model=InterviewPrepKit)
 async def generate_interview_prep_endpoint(req: PrepRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     jobs = db_service.get_cached_jobs(profile.target_role or "Software Engineer", limit=100)
     job = next((j for j in jobs if j.id == req.job_id), None)
@@ -427,6 +655,7 @@ async def generate_interview_prep_endpoint(req: PrepRequest):
 
 @app.get("/api/interview-prep/{profile_id}/{job_id}", response_model=InterviewPrepKit)
 async def get_saved_prep_endpoint(profile_id: str, job_id: str):
+    _require_screened_profile(profile_id)
     prep = db_service.get_interview_prep(profile_id, job_id)
     if not prep:
         return await generate_interview_prep_endpoint(PrepRequest(profile_id=profile_id, job_id=job_id))
@@ -434,9 +663,7 @@ async def get_saved_prep_endpoint(profile_id: str, job_id: str):
 
 @app.post("/api/interview-prep/score-answer", response_model=AnswerScoreResponse)
 async def score_interview_answer_endpoint(req: AnswerScoreRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
     
     return interview_prep_service.score_and_reframe_answer(profile, req)
 
@@ -445,9 +672,7 @@ async def score_interview_answer_endpoint(req: AnswerScoreRequest):
 # ==========================================
 @app.post("/api/fairness/audit", response_model=FairnessAuditReport)
 async def run_fairness_audit_endpoint(profile_id: str = Body(..., embed=True)):
-    profile = db_service.get_profile(profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(profile_id)
 
     target_role = profile.target_role or "Software Engineer"
     jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, max_postings=20)
@@ -463,9 +688,7 @@ class EnhanceRequest(BaseModel):
 
 @app.post("/api/resume/enhance", response_model=ResumeOptimizationReport)
 async def enhance_resume_endpoint(req: EnhanceRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
 
     target_role = profile.target_role or "Software Engineer"
     jobs = await job_ingestion_service.get_scoped_jobs_for_role(target_role, max_postings=20)
@@ -493,9 +716,7 @@ class TailorResumeRequest(BaseModel):
 
 @app.post("/api/resume/tailor", response_model=TailoredResumeItem)
 async def tailor_resume_endpoint(req: TailorResumeRequest):
-    profile = db_service.get_profile(req.profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(req.profile_id)
     
     # Find job in cache or curated
     jobs = db_service.get_cached_jobs(profile.target_role or "Software Engineer", limit=100)
@@ -505,7 +726,7 @@ async def tailor_resume_endpoint(req: TailorResumeRequest):
         job = next((j for j in curated if j.id == req.job_id), curated[0])
     
     match = matching_engine.match_candidate_to_job(profile, job, req.weights)
-    tailored_item = resume_enhancer_service.generate_tailored_resume(profile, job, match)
+    tailored_item = await resume_enhancer_service.generate_tailored_resume_with_ai(profile, job, match)
     
     # Store tailored copy in profile.tailored_resumes (upsert by job_id) without modifying original profile
     profile.tailored_resumes = [t for t in profile.tailored_resumes if t.job_id != job.id]
@@ -524,9 +745,7 @@ async def tailor_resume_endpoint(req: TailorResumeRequest):
 
 @app.get("/api/profile/{profile_id}/tailored/{job_id}", response_model=Optional[TailoredResumeItem])
 async def get_tailored_resume_endpoint(profile_id: str, job_id: str):
-    profile = db_service.get_profile(profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+    profile = _require_screened_profile(profile_id)
     item = next((t for t in profile.tailored_resumes if t.job_id == job_id), None)
     return item
 
@@ -536,6 +755,7 @@ async def get_tailored_resume_endpoint(profile_id: str, job_id: str):
 
 @app.post("/api/feedback", response_model=FeedbackLog)
 async def log_feedback_endpoint(feedback: FeedbackLog):
+    _require_screened_profile(feedback.profile_id)
     return feedback_service.record_feedback(
         profile_id=feedback.profile_id,
         job_id=feedback.job_id,

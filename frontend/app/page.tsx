@@ -13,6 +13,7 @@ import { HistoryView } from '@/components/HistoryView'
 import { ManualJDView } from '@/components/ManualJDView'
 import { ProfileView } from '@/components/ProfileView'
 import { WeightSlidersDrawer } from '@/components/WeightSlidersDrawer'
+import { ScreeningTestView } from '@/components/ScreeningTestView'
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<string>('matches')
@@ -51,8 +52,13 @@ export default function Home() {
         const loc = data.location_preference || 'Remote'
         setTargetRole(role)
         setLocationFilter(loc)
-        // Automatically pull scoped matches
-        fetchScopedMatches(data.profile_id, role, rankingWeights, loc)
+        if (data.screening?.status === 'completed') {
+          setActiveTab('matches')
+          fetchScopedMatches(data.profile_id, role, rankingWeights, loc)
+        } else {
+          setActiveTab('screening')
+          setMatches([])
+        }
       }
     } catch (e) {
       console.error(e)
@@ -66,7 +72,13 @@ export default function Home() {
     const loc = newProfile.location_preference || 'Remote'
     setTargetRole(role)
     setLocationFilter(loc)
-    fetchScopedMatches(newProfile.profile_id, role, rankingWeights, loc)
+    if (newProfile.screening?.status === 'completed') {
+      setActiveTab('matches')
+      fetchScopedMatches(newProfile.profile_id, role, rankingWeights, loc)
+    } else {
+      setActiveTab('screening')
+      setMatches([])
+    }
   }
 
   const fetchScopedMatches = async (pid: string, role: string, weights: any, location?: string) => {
@@ -182,8 +194,8 @@ export default function Home() {
         setProfile(created)
         localStorage.setItem('ai_skillgap_profile_id', created.profile_id)
         setTargetRole(created.target_role || 'Software Engineer')
-        fetchScopedMatches(created.profile_id, created.target_role || 'Software Engineer', rankingWeights)
-        setActiveTab('profile')
+        setMatches([])
+        setActiveTab('screening')
       }
     } catch (e) {
       console.error(e)
@@ -248,7 +260,7 @@ export default function Home() {
   return (
     <div className="min-h-screen flex flex-col bg-[#0A1D2B] text-[#EAF7FB] selection:bg-[#2FB6D9] selection:text-[#04232E]">
       {/* Navigation Header */}
-      <Navbar
+      {(!profile || profile.screening?.status === 'completed') && <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         profile={profile}
@@ -257,7 +269,7 @@ export default function Home() {
         onCreateNewProfile={handleCreateNewProfile}
         darkMode={darkMode}
         setDarkMode={setDarkMode}
-      />
+      />}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -271,7 +283,16 @@ export default function Home() {
           onLocationChange={handleLocationChange}
         />
 
+        {profile && profile.screening?.status !== 'completed' && (
+          <ScreeningTestView profile={profile} onComplete={(updated) => {
+            setProfile(updated)
+            setActiveTab('matches')
+            fetchScopedMatches(updated.profile_id, updated.target_role || 'Software Engineer', rankingWeights, updated.location_preference || 'Remote')
+          }} />
+        )}
+
         {/* Tab-driven View Switching */}
+        {(!profile || profile.screening?.status === 'completed') && <>
         {activeTab === 'matches' && (
           <MatchList
             matches={matches}
@@ -333,23 +354,24 @@ export default function Home() {
             onOpenPrep={handleSelectJobForPrep}
           />
         )}
+        </>}
       </main>
 
       {/* Deep-Dive Explainability Modal (T6) */}
-      <ExplainModal
+      {(!profile || profile.screening?.status === 'completed') && <ExplainModal
         match={selectedExplainMatch}
         profile={profile}
         isOpen={!!selectedExplainMatch}
         onClose={() => setSelectedExplainMatch(null)}
-      />
+      />}
 
       {/* Weight Customization Sliders Drawer (T12) */}
-      <WeightSlidersDrawer
+      {(!profile || profile.screening?.status === 'completed') && <WeightSlidersDrawer
         isOpen={isSlidersOpen}
         onClose={() => setIsSlidersOpen(false)}
         weights={rankingWeights}
         onUpdateWeights={handleUpdateWeights}
-      />
+      />}
 
       {/* Footer */}
       <footer className="border-t border-slate-800/80 py-6 bg-slate-950 text-center text-xs text-slate-500">

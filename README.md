@@ -29,37 +29,49 @@ Most job portals either match candidates on trivial keyword presence or flood us
 
 ## 🛠️ Architecture & Tech Stack
 
-- **Backend**: Python 3.10+, FastAPI, Uvicorn, SQLite (`ai_skillgap.db`), Pydantic v2.
+- **Backend**: Python 3.12+ (Python 3.14 verified), FastAPI, Uvicorn, SQLite (`ai_skillgap.db`), Pydantic v2.
 - **Taxonomy & Graph**: Curated ESCO Skill Graph with NetworkX graph distance and synonym normalization.
-- **Embeddings & NLP**: `sentence-transformers` (`all-MiniLM-L6-v2`) with TF-IDF fallback, `pdfplumber`, `python-docx`, `spaCy`.
+- **Embeddings & NLP**: optional `sentence-transformers` (`all-MiniLM-L6-v2`) with TF-IDF fallback, `pdfplumber`, and `python-docx`.
 - **Fairness & Governance**: `fairlearn` (demographic parity difference, selection rate ratio).
-- **Frontend**: Next.js 14 (App Router), TypeScript, Tailwind CSS, Recharts, Lucide Icons.
-- **LLM Grounding**: Ollama local (`llama3.1` / `mistral`) default, Groq free API fallback, and deterministic grounded explainer fallback.
+- **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS, Recharts, Lucide Icons.
+- **LLM Grounding**: Google Gemini API for screening, grounded job-fit explanations, and tailored resume drafts. Prompts are grounded in supplied candidate/job facts, with checks against invented numeric claims and deterministic fallbacks when cloud AI is not allowed or unavailable. AI drafts still need human review.
 
 ---
 
 ## 🚀 How to Run Locally
 
 ### 1. Start the Backend API (FastAPI)
-```bash
-# In the project root:
+```powershell
+# Install uv once if it is not already available
+py -3.14 -m pip install --user uv
+
 cd backend
-# Activate Python environment
-..\venv\Scripts\Activate.ps1   # (On Windows)
-# Run FastAPI server
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Copy the example config and add your Gemini API key.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+
+uv sync --locked
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 API Documentation will be live at: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
+The backend reads `backend/.env`. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey) and place it in `GEMINI_API_KEY`. The example config uses `gemini-3.8-flash` with `gemini-3.5-flash-lite` as a fallback; model access, quotas, and pricing depend on the current AI Studio project and can change. Check `http://127.0.0.1:8000/api/screening/evaluator-status` to confirm the key and model IDs are available. Candidates must consent before cloud screening; that consent also enables cloud job-fit explanations and tailored resume drafts. Contact details are excluded from AI prompts. Screening prompts include only question-relevant resume evidence; tailoring uses structured experience and job facts. AI scores assess answer quality and consistency; they cannot prove whether a person used AI to write an answer.
+
+For local development only, set `APP_ENV=development` and `ENABLE_SCREENING_DEV_BYPASS=true` in `backend/.env`. The screening page then offers a **Skip interview (development only)** button so you can test the rest of the app. Bypassed profiles are marked **Dev bypass · not screened**, and are not treated as screened when the flag is disabled. Keep the bypass disabled in deployment by setting `APP_ENV=production` and `ENABLE_SCREENING_DEV_BYPASS=false`.
+
 ### 2. Start the Frontend (Next.js)
-```bash
+```powershell
 # In another terminal:
 cd frontend
+npm ci
 npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
+
+Run `uv sync --locked` from `backend` to recreate the backend environment exactly from `uv.lock`. Run `npm ci` from `frontend` to recreate the frontend dependencies exactly from `package-lock.json`.
 
 ## 🧪 Automated Test Suite
 
@@ -77,10 +89,10 @@ pytest backend/tests/test_all_tasks.py -v
 2. Sign in to [Render.com](https://render.com) and click **New + Web Service**.
 3. Connect your GitHub repository.
 4. Set the following configuration:
-   - **Root Directory**: `.`
+   - **Root Directory**: `backend`
    - **Environment**: `Python 3`
-   - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`
+   - **Build Command**: `pip install uv && uv sync --locked --no-dev`
+   - **Start Command**: `uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. Click **Create Web Service**. Your API URL will be: `https://<your-app>.onrender.com`.
 
 ### Deploy Frontend to Vercel (Free Tier)

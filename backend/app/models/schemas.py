@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone
 from enum import Enum
@@ -33,6 +33,71 @@ class WorkExperience(BaseModel):
     description: str = ""
     skills_used: List[str] = Field(default_factory=list)
 
+class ResumeProject(BaseModel):
+    title: str
+    description: str = ""
+    timeframe: Optional[str] = None
+    skills: List[str] = Field(default_factory=list)
+
+class ScreeningQuestion(BaseModel):
+    question_id: str
+    category: str
+    prompt: str
+    resume_item: Optional[str] = None
+
+class ScreeningAnswer(BaseModel):
+    question_id: str
+    answer: str
+    elapsed_seconds: float = 0.0
+    keystrokes: int = 0
+    backspace_count: int = 0
+    paste_attempts: int = 0
+    focus_loss_count: int = 0
+    writing_observations: List[str] = Field(default_factory=list)
+    accepted: bool = False
+    review_score: int = 0
+    review_summary: str = ""
+    review_concerns: List[str] = Field(default_factory=list)
+    review_dimensions: Dict[str, int] = Field(default_factory=dict)
+    submitted_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class ScreeningEvaluation(BaseModel):
+    accepted: bool
+    score: int = Field(ge=0, le=100)
+    relevance: int = Field(ge=0, le=5)
+    coherence: int = Field(ge=0, le=5)
+    factual_alignment: int = Field(ge=0, le=5)
+    evidence: int = Field(ge=0, le=5)
+    authenticity: int = Field(ge=0, le=5)
+    authenticity_concerns: List[str] = Field(default_factory=list)
+    summary: str
+    revision_guidance: str
+
+class ResumeScreening(BaseModel):
+    status: Literal["in_progress", "completed"] = "in_progress"
+    questions: List[ScreeningQuestion] = Field(default_factory=list)
+    answers: List[ScreeningAnswer] = Field(default_factory=list)
+    started_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    completed_at: Optional[str] = None
+    attested_no_assistance: bool = False
+    evaluation_version: int = 0
+    allow_cloud_processing: bool = False
+    dev_bypass: bool = False
+
+class ScreeningStartRequest(BaseModel):
+    profile_id: str
+    attested_no_assistance: bool = False
+    allow_cloud_processing: bool = False
+
+class ScreeningAnswerSubmission(BaseModel):
+    question_id: str
+    answer: str
+    elapsed_seconds: float = Field(ge=0, le=7200)
+    keystrokes: int = Field(ge=0, le=100000)
+    backspace_count: int = Field(ge=0, le=100000)
+    paste_attempts: int = Field(ge=0, le=1000)
+    focus_loss_count: int = Field(ge=0, le=1000)
+
 class TrackedJobItem(BaseModel):
     job_id: str
     title: str
@@ -59,6 +124,10 @@ class CandidateProfile(BaseModel):
     profile_id: str
     name: str = "Anonymous Candidate"
     email: Optional[str] = None
+    phone: Optional[str] = None
+    github_url: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    professional_summary: str = ""
     target_role: Optional[str] = None
     target_role_suggested: Optional[str] = None
     location_preference: Optional[str] = "Remote"
@@ -66,7 +135,13 @@ class CandidateProfile(BaseModel):
     total_years_experience: float = 0.0
     skills: List[SkillEvidence] = Field(default_factory=list)
     experiences: List[WorkExperience] = Field(default_factory=list)
+    projects: List[ResumeProject] = Field(default_factory=list)
     education: List[str] = Field(default_factory=list)
+    certifications: List[str] = Field(default_factory=list)
+    achievements: List[str] = Field(default_factory=list)
+    additional_resume_sections: Dict[str, List[str]] = Field(default_factory=dict)
+    parsing_warnings: List[str] = Field(default_factory=list)
+    screening: Optional[ResumeScreening] = None
     saved_jobs: List[TrackedJobItem] = Field(default_factory=list)
     applied_jobs: List[TrackedJobItem] = Field(default_factory=list)
     tailored_resumes: List[TailoredResumeItem] = Field(default_factory=list)

@@ -18,6 +18,48 @@ class ResumeParser:
     def __init__(self):
         self.esco = esco_graph
 
+    _SECTION_ALIASES = {
+        "summary": {"summary", "professional summary", "profile", "professional profile", "about", "about me", "objective", "career objective"},
+        "experience": {"experience", "work experience", "employment", "employment history", "professional experience", "industry experience"},
+        "projects": {"projects", "project experience", "selected projects", "personal projects"},
+        "education": {"education", "academic background", "qualifications"},
+        "skills": {"skills", "technical skills", "core skills", "competencies", "technical proficiencies"},
+        "certifications": {"certifications", "certificates", "licenses", "licenses and certifications"},
+        "achievements": {"achievements", "awards", "honors", "honours", "accomplishments"},
+    }
+
+    def split_sections(self, raw_text: str) -> Dict[str, str]:
+        """Split only on recognizable standalone headings; never infer jobs from other sections."""
+        aliases = {alias: key for key, values in self._SECTION_ALIASES.items() for alias in values}
+        sections: Dict[str, List[str]] = {"header": []}
+        current = "header"
+        for line in raw_text.replace("\r", "").split("\n"):
+            heading = re.sub(r"\s+", " ", line.strip().strip("#*•- ").rstrip(":" )).strip().lower()
+            section = aliases.get(heading)
+            original_heading = line.strip().strip("#*•- ").rstrip(":").strip()
+            if not section and original_heading and len(original_heading) <= 50 and len(original_heading.split()) <= 6:
+                # Preserve unrecognized, clearly styled headings as their own section
+                # so certifications, publications, volunteering, etc. are not lost.
+                is_heading = original_heading.isupper() or bool(re.match(r"^#{1,3}\s+", line.strip()))
+                if is_heading and re.search(r"[A-Za-z]", original_heading):
+                    slug = re.sub(r"[^a-z0-9]+", "_", heading).strip("_")
+                    section = f"other_{slug}" if slug else None
+            if section:
+                current = section
+                sections.setdefault(current, [])
+                continue
+            sections.setdefault(current, []).append(line.rstrip())
+        return {key: "\n".join(lines).strip() for key, lines in sections.items()}
+
+    @staticmethod
+    def _section_items(text: str) -> List[str]:
+        items: List[str] = []
+        for line in text.splitlines():
+            item = re.sub(r"^\s*(?:[-*•▪◦]+|\d+[.)])\s*", "", line).strip()
+            if item and item not in items:
+                items.append(item)
+        return items
+
     def extract_text(self, file_bytes: bytes, filename: str) -> str:
         """Extracts plain text from PDF, DOCX, or plain text file."""
         filename_lower = filename.lower()
@@ -94,23 +136,11 @@ class ResumeParser:
             if exp_obj:
                 experiences.append(exp_obj)
 
-        # Fallback if no structured date blocks were found
-        if not experiences and raw_text:
-            experiences.append(WorkExperience(
-                title="Software Professional",
-                company="Industry Experience",
-                start_date="2022",
-                end_date="Present",
-                is_current=True,
-                years=2.5,
-                description=raw_text[:500]
-            ))
-
         return experiences
 
     def _build_experience_obj(self, exp_dict: Dict[str, Any], current_year: int) -> Optional[WorkExperience]:
         date_str = exp_dict["date_str"]
-        years = 1.0
+        years = 0.0
         is_current = "present" in date_str.lower() or "current" in date_str.lower() or "now" in date_str.lower()
 
         # Extract numerical years
@@ -123,7 +153,7 @@ class ResumeParser:
             if is_current:
                 years = max(0.5, float(current_year - y1))
             else:
-                years = 1.0
+                years = 0.0
 
         full_desc = "\n".join(exp_dict["description_lines"])
         return WorkExperience(
@@ -135,6 +165,54 @@ class ResumeParser:
             years=years,
             description=full_desc
         )
+
+    def parse_projects(self, section_text: str) -> List[Dict[str, Any]]:
+        """Keep project claims separate so they never contribute to industry tenure."""
+        if not section_text.strip():
+            return []
+        blocks = [block.strip() for block in re.split(r"\n\s*\n", section_text) if block.strip()]
+        # PDF/DOCX extraction can insert paragraph breaks between a project title
+        # and its description. Keep a short, undated continuation with the dated
+        # project instead of promoting it to a second project.
+        merged_blocks: List[str] = []
+        for block in blocks:
+            lines = [line.strip() for line in block.splitlines() if line.strip()]
+            if merged_blocks and len(lines) == 1 and not re.search(r"(?:19|20)\d{2}", lines[0]):
+                previous_lines = [line for line in merged_blocks[-1].splitlines() if line.strip()]
+                if len(previous_lines) == 1 and re.search(r"(?:19|20)\d{2}", previous_lines[0]):
+                    merged_blocks[-1] += "\n" + lines[0]
+                    continue
+            merged_blocks.append(block)
+        blocks = merged_blocks
+        if len(blocks) == 1:
+            lines = [line.strip() for line in blocks[0].splitlines() if line.strip()]
+            blocks = []
+            current: List[str] = []
+            for line in lines:
+                looks_like_heading = (
+                    not re.match(r"^[-*•▪◦\d]", line)
+                    and len(line.split()) <= 10
+                    and not line.endswith((".", ";", ","))
+                    and not (current and re.search(r"(?:19|20)\d{2}", current[0]))
+                )
+                if looks_like_heading and current:
+                    blocks.append("\n".join(current))
+                    current = []
+                current.append(line)
+            if current:
+                blocks.append("\n".join(current))
+
+        projects = []
+        for block in blocks:
+            lines = [line.strip() for line in block.splitlines() if line.strip()]
+            if not lines:
+                continue
+            title_line = re.sub(r"^\s*(?:[-*•▪◦]+|\d+[.)])\s*", "", lines[0]).strip()
+            timeframe_match = re.search(r"(?:19|20)\d{2}.*?(?:19|20)\d{2}|(?:19|20)\d{2}\s*[-–]\s*(?:Present|Current)", title_line, re.I)
+            timeframe = timeframe_match.group(0) if timeframe_match else None
+            title = re.sub(r"\s*[|,–-]?\s*(?:19|20)\d{2}.*$", "", title_line).strip(" |,-") or title_line
+            projects.append({"title": title, "description": "\n".join(lines[1:]), "timeframe": timeframe})
+        return projects
 
     def extract_evidence_based_skills(self, raw_text: str, experiences: List[WorkExperience]) -> List[SkillEvidence]:
         """
@@ -283,8 +361,11 @@ class ResumeParser:
 
     def parse_resume(self, file_bytes: bytes, filename: str, profile_id: str, manual_role: Optional[str] = None) -> CandidateProfile:
         raw_text = self.extract_text(file_bytes, filename)
-        experiences = self.parse_experiences_and_dates(raw_text)
+        sections = self.split_sections(raw_text)
+        experience_text = sections.get("experience", "")
+        experiences = self.parse_experiences_and_dates(experience_text)
         skills = self.extract_evidence_based_skills(raw_text, experiences)
+        projects = self.parse_projects(sections.get("projects", ""))
         
         # Calculate total years
         total_years = sum(exp.years for exp in experiences)
@@ -293,19 +374,58 @@ class ResumeParser:
         inferred_role = self.infer_target_role(experiences, skills)
         target_role = manual_role.strip() if (manual_role and manual_role.strip()) else inferred_role
 
-        # Extract candidate name if available
-        name_match = re.match(r"^([A-Z][a-z]+\s+[A-Z][a-z]+)", raw_text.strip())
-        name = name_match.group(1) if name_match else "Candidate"
+        # Contact details are taken from the header only to avoid matching unrelated text.
+        header = sections.get("header", "")
+        email_match = re.search(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", header, re.I)
+        phone_match = re.search(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", header)
+        github_match = re.search(r"(?:https?://)?(?:www\.)?github\.com/[A-Za-z0-9_.-]+/?", header, re.I)
+        linkedin_match = re.search(r"(?:https?://)?(?:www\.)?linkedin\.com/(?:in|pub)/[A-Za-z0-9_./%-]+", header, re.I)
+        name = "Candidate"
+        for line in header.splitlines():
+            candidate = re.sub(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "", line, flags=re.I)
+            candidate = re.sub(r"(?:https?://)?(?:www\.)?(?:github\.com|linkedin\.com)/\S+", "", candidate, flags=re.I)
+            candidate = re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "", candidate)
+            candidate = re.sub(r"\b(?:email|phone|mobile|tel|github|linkedin)\s*:?", "", candidate, flags=re.I)
+            candidate = candidate.strip(" |,;-")
+            words = candidate.split()
+            if 2 <= len(words) <= 5 and all(re.search(r"[A-Za-z]", word) for word in words) and not re.search(r"resume|curriculum vitae|github|linkedin", candidate, re.I):
+                name = candidate
+                break
+
+        warnings: List[str] = []
+        if not experience_text and raw_text.strip():
+            warnings.append("No dedicated work-experience section was detected; industry experience was not inferred from project or education dates.")
+        if experience_text and not experiences:
+            warnings.append("A work-experience section was found, but no dated roles could be parsed. Review the extracted resume before screening.")
+        if not email_match:
+            warnings.append("No email address was detected in the resume header.")
+
+        other_sections = {
+            key: self._section_items(value)
+            for key, value in sections.items()
+            if key not in {"header", "summary", "experience", "projects", "education", "skills", "certifications", "achievements"} and value.strip()
+        }
 
         profile = CandidateProfile(
             profile_id=profile_id,
             name=name,
+            email=email_match.group(0) if email_match else None,
+            phone=phone_match.group(0).strip() if phone_match else None,
+            github_url=github_match.group(0) if github_match else None,
+            linkedin_url=linkedin_match.group(0) if linkedin_match else None,
+            professional_summary=sections.get("summary", ""),
             target_role=target_role,
             target_role_suggested=inferred_role,
-            experience_summary=f"{round(total_years, 1)} years across {len(experiences)} roles/projects",
+            experience_summary=f"{round(total_years, 1)} years of industry experience across {len(experiences)} employment roles",
             total_years_experience=round(total_years, 1),
             skills=skills,
             experiences=experiences,
+            projects=projects,
+            education=self._section_items(sections.get("education", "")),
+            certifications=self._section_items(sections.get("certifications", "")),
+            achievements=self._section_items(sections.get("achievements", "")),
+            additional_resume_sections=other_sections,
+            parsing_warnings=warnings,
             raw_resume_text=raw_text
         )
         return profile

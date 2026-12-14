@@ -209,6 +209,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div>
               <h2 className="text-lg font-bold text-white">My Profile</h2>
               <p className="text-xs text-slate-500 font-mono">{profile.profile_id}</p>
+              {profile.screening?.status === 'completed' && <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${profile.screening.dev_bypass ? 'border-amber-700 bg-amber-950/60 text-amber-300' : 'border-emerald-800 bg-emerald-950/60 text-emerald-300'}`}>{profile.screening.dev_bypass ? 'Dev bypass · not screened' : 'Resume screened'}</span>}
             </div>
           </div>
 
@@ -341,6 +342,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </div>
       </div>
+
+      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl shadow-black/40">
+        <h3 className="text-lg font-bold text-white">Resume details</h3>
+        <p className="mt-1 text-xs text-slate-500">Parsed resume claims are stored for screening and matching. Project work is kept separate from industry employment.</p>
+        <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+          {profile.email && <p><span className="text-slate-500">Email</span><br />{profile.email}</p>}
+          {profile.phone && <p><span className="text-slate-500">Phone</span><br />{profile.phone}</p>}
+          {profile.github_url && <p><span className="text-slate-500">GitHub</span><br /><a className="text-cyan-300" href={profile.github_url.startsWith('http') ? profile.github_url : `https://${profile.github_url}`} target="_blank" rel="noreferrer">{profile.github_url}</a></p>}
+          {profile.linkedin_url && <p><span className="text-slate-500">LinkedIn</span><br /><a className="text-cyan-300" href={profile.linkedin_url.startsWith('http') ? profile.linkedin_url : `https://${profile.linkedin_url}`} target="_blank" rel="noreferrer">{profile.linkedin_url}</a></p>}
+          {profile.professional_summary && <p className="sm:col-span-2"><span className="text-slate-500">Professional summary</span><br />{profile.professional_summary}</p>}
+          {profile.experiences?.length > 0 && <div className="sm:col-span-2"><p className="text-slate-500">Industry employment</p>{profile.experiences.map((item: any, i: number) => <p key={i} className="mt-1 text-slate-200">{item.title} · {item.company} · {item.years} years</p>)}</div>}
+          {profile.projects?.length > 0 && <div className="sm:col-span-2"><p className="text-slate-500">Projects (not industry experience)</p>{profile.projects.map((item: any, i: number) => <p key={i} className="mt-1 text-slate-200">{item.title}{item.description ? ` — ${item.description}` : ''}</p>)}</div>}
+          {profile.certifications?.length > 0 && <p><span className="text-slate-500">Certifications</span><br />{profile.certifications.join(' · ')}</p>}
+          {profile.achievements?.length > 0 && <p><span className="text-slate-500">Achievements</span><br />{profile.achievements.join(' · ')}</p>}
+          {profile.parsing_warnings?.length > 0 && <p className="text-amber-300 sm:col-span-2">Parser notes: {profile.parsing_warnings.join(' ')}</p>}
+        </div>
+      </div>
+
+      {profile.screening?.status === 'completed' && <div className={`bg-slate-900/90 rounded-2xl p-6 shadow-xl shadow-black/40 ${profile.screening.dev_bypass ? 'border border-amber-800' : 'border border-emerald-900'}`}>
+        <div className="flex items-center gap-2"><CheckCircle2 className={`h-5 w-5 ${profile.screening.dev_bypass ? 'text-amber-400' : 'text-emerald-400'}`} /><h3 className="text-lg font-bold text-white">Resume Screening</h3><span className={`rounded-full px-2.5 py-1 text-xs ${profile.screening.dev_bypass ? 'bg-amber-950 text-amber-300' : 'bg-emerald-950 text-emerald-300'}`}>{profile.screening.dev_bypass ? 'Dev bypass · not screened' : 'Completed'}</span></div>
+        <p className="mt-2 text-xs text-slate-500">{profile.screening.dev_bypass ? 'No answers were evaluated. This local development bypass does not verify the candidate.' : 'Self-attested completion; this does not independently verify identity or resume claims.'}</p>
+        <div className="mt-4 space-y-4">{profile.screening.answers.map((item: any) => {
+          const question = profile.screening.questions.find((q: any) => q.question_id === item.question_id)
+          return <article key={item.question_id} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <p className="text-xs uppercase tracking-wide text-cyan-400">{question?.category || 'Question'}</p>
+            <h4 className="mt-1 font-medium text-white">{question?.prompt || item.question_id}</h4>
+            <p className={`mt-2 text-xs ${item.accepted ? 'text-emerald-300' : 'text-rose-300'}`}>{item.accepted ? 'AI review accepted' : 'AI review did not pass'} · {item.review_score}/100</p>
+            {question?.resume_item && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-400">Resume detail: {question.resume_item}</p>}
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-200">{item.answer}</p>
+            {item.review_summary && <p className="mt-2 text-sm text-slate-300">{item.review_summary}</p>}
+            {item.review_concerns?.length > 0 && <p className="mt-2 text-xs text-amber-300">Reviewer flags: {item.review_concerns.join(' · ')}</p>}
+            <p className="mt-3 text-xs text-slate-500">{Math.round(item.elapsed_seconds)}s · {item.elapsed_seconds > 0 ? Math.round(item.answer.trim().split(/\s+/).length / (item.elapsed_seconds / 60)) : 0} words/min · {item.keystrokes} key events · {item.backspace_count} backspaces · {item.paste_attempts} blocked clipboard actions · {item.focus_loss_count} tab changes</p>
+            {item.writing_observations?.length > 0 && <p className="mt-2 text-xs text-amber-300">Possible writing flags for reviewer context only: {item.writing_observations.join(' · ')}</p>}
+          </article>
+        })}</div>
+      </div>}
 
       {/* Education Section */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl shadow-black/40">

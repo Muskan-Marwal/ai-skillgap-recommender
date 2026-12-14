@@ -332,6 +332,7 @@ export const ResumeEnhanceView: React.FC<ResumeEnhanceViewProps> = ({
                     <p className="text-[11px] text-slate-400">
                       ID: {tailoredResume.tailor_id} • Created: {new Date(tailoredResume.created_at).toLocaleTimeString()}
                     </p>
+                    <p className="mt-1 text-[11px] text-amber-300">Draft only: verify every claim against your actual experience before using it.</p>
                   </div>
                   <button
                     onClick={() => handleCopy(tailoredResume.full_tailored_text, 999)}
