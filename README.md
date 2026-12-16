@@ -80,33 +80,6 @@ Run the full automated test suite covering all tasks T1 through T13:
 pytest backend/tests/test_all_tasks.py -v
 ```
 
----
-
-## 🌐 Production Deployment Guide (Free Tiers)
-
-### Deploy Backend to Render (Free Tier)
-1. Fork or push this repository to GitHub.
-2. Sign in to [Render.com](https://render.com) and click **New + Web Service**.
-3. Connect your GitHub repository.
-4. Set the following configuration:
-   - **Root Directory**: `backend`
-   - **Environment**: `Python 3`
-   - **Build Command**: `pip install uv && uv sync --locked --no-dev`
-   - **Start Command**: `uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-5. Click **Create Web Service**. Your API URL will be: `https://<your-app>.onrender.com`.
-
-### Deploy Frontend to Vercel (Free Tier)
-1. Sign in to [Vercel.com](https://vercel.com) and click **Add New Project**.
-2. Select your repository.
-3. Configure the project:
-   - **Framework Preset**: Next.js
-   - **Root Directory**: `frontend`
-   - **Environment Variables**:
-     - `NEXT_PUBLIC_API_URL` = `https://<your-app>.onrender.com`
-4. Click **Deploy**. Vercel will build and assign a global CDN URL (e.g. `https://your-skillgap.vercel.app`).
-
----
-
 ## 🔍 Verification Checklist ("What Working Looks Like")
 
 1. **Resume Upload**: Uploading a PDF resume displays candidate name, years of experience, and extracts evidence-weighted badges (e.g. `Proven — 3.5 yrs @ Acme, used in 2 roles`).
